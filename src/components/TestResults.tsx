@@ -52,10 +52,12 @@ export function TestResults({ run, running, className }: { run: RunResult | null
             )}
           </li>
         ))}
-        <li className="flex items-center gap-2.5 px-3.5 py-1 text-[13.5px] text-faint">
-          <Lock aria-hidden className="size-3.5" />
-          {run.results.length - visible.length} hidden tests run on submit
-        </li>
+        {run.results.length > visible.length && (
+          <li className="flex items-center gap-2.5 px-3.5 py-1 text-[13.5px] text-faint">
+            <Lock aria-hidden className="size-3.5" />
+            {run.results.length - visible.length} hidden tests run on submit
+          </li>
+        )}
       </ul>
     </div>
   )

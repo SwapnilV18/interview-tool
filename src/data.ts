@@ -224,6 +224,8 @@ export type Question = {
   usedBy: number
   summary: string
   problemId?: string
+  /** Code, diff or snippet the candidate reads for this question (code review, debugging). */
+  code?: string
 }
 
 export const QUESTION_TYPES: QuestionType[] = ['Coding', 'Debugging', 'Code review', 'System design', 'AI-assisted', 'Multiple choice']
@@ -234,7 +236,88 @@ export const QUESTIONS: Question[] = [
   { id: 'q-rate', title: 'Sliding-window rate limiter', type: 'Coding', skill: 'Queues and time windows', difficulty: 'Medium', minutes: 35, languages: ['JavaScript', 'Python', 'Go', 'Rust'], usedBy: 1312, summary: 'Allow or refuse requests inside a rolling window in linear time.', problemId: 'rate-limiter' },
   { id: 'q-words', title: 'Most frequent words', type: 'Coding', skill: 'Hash maps', difficulty: 'Easy', minutes: 20, languages: ['JavaScript', 'Python', 'Ruby'], usedBy: 2210, summary: 'Count and rank words with deterministic tie-breaking.', problemId: 'top-words' },
   { id: 'q-cache', title: 'Fix the leaking LRU cache', type: 'Debugging', skill: 'Data structures', difficulty: 'Medium', minutes: 30, languages: ['TypeScript', 'Java'], usedBy: 964, summary: 'A cache passes its tests but grows without bound in production. Find out why.' },
-  { id: 'q-pr', title: 'Review a payments pull request', type: 'Code review', skill: 'Code quality', difficulty: 'Medium', minutes: 25, languages: ['TypeScript'], usedBy: 731, summary: 'Leave review comments on a 200-line diff with two real bugs and a race.' },
+  {
+    id: 'q-pr', title: 'Review a payments pull request', type: 'Code review', skill: 'Code quality', difficulty: 'Medium', minutes: 25, languages: ['TypeScript'], usedBy: 731,
+    summary: 'Leave review comments on a payments refund diff with two real bugs and a race.',
+    code: `diff --git a/src/payments/refund.ts b/src/payments/refund.ts
+index 3f1c2a1..b8e4d02 100644
+--- a/src/payments/refund.ts
++++ b/src/payments/refund.ts
+@@ -1,27 +1,62 @@
+ import { db } from '../db'
+ import { ledger } from '../ledger'
+ import { gateway } from './gateway'
+ import { NotFoundError, ConflictError, GatewayError } from '../errors'
+ 
+ export type RefundRequest = {
+   paymentId: string
+   amountCents: number
+   reason: string
+ }
+ 
+ export type Refund = {
+   id: string
+   paymentId: string
+   amountCents: number
+   status: 'pending' | 'settled' | 'failed'
+ }
+ 
+-export async function refundPayment(paymentId: string, amountCents: number): Promise<Refund> {
+-  const payment = await db.payments.get(paymentId)
+-  if (!payment) throw new NotFoundError('payment')
+-  if (payment.status !== 'captured') throw new ConflictError('payment is not captured')
+-  if (amountCents <= 0 || amountCents > payment.amountCents) throw new ConflictError('bad amount')
+-  const refund = await db.refunds.insert({ paymentId, amountCents, status: 'pending' })
+-  await gateway.refund(payment.chargeId, amountCents)
+-  await db.refunds.update(refund.id, { status: 'settled' })
+-  return { ...refund, status: 'settled' }
+-}
++export async function refundPayment(req: RefundRequest): Promise<Refund> {
++  const payment = await db.payments.get(req.paymentId)
++  if (!payment) throw new NotFoundError('payment')
++  if (payment.status !== 'captured') throw new ConflictError('payment is not captured')
++  if (req.amountCents <= 0) throw new ConflictError('bad amount')
++
++  const refunds = await db.refunds.listByPayment(req.paymentId)
++  const refunded = refunds.reduce((sum, r) => sum + r.amountCents, 0)
++  if (refunded + req.amountCents > payment.amountCents) {
++    throw new ConflictError('refund exceeds the captured amount')
++  }
++
++  const refund = await db.refunds.insert({
++    paymentId: req.paymentId,
++    amountCents: req.amountCents,
++    reason: req.reason,
++    status: 'pending',
++  })
++
++  try {
++    await gateway.refund(payment.chargeId, req.amountCents)
++  } catch (err) {
++    await db.refunds.update(refund.id, { status: 'failed' })
++    throw new GatewayError('refund failed', { cause: err })
++  }
++
++  await ledger.record({
++    account: payment.accountId,
++    type: 'refund',
++    amountCents: req.amountCents,
++    reference: refund.id,
++  })
++  await db.refunds.update(refund.id, { status: 'settled' })
++  return { ...refund, status: 'settled' }
++}
++
++export async function refundAll(req: Omit<RefundRequest, 'amountCents'>): Promise<Refund[]> {
++  const payment = await db.payments.get(req.paymentId)
++  if (!payment) throw new NotFoundError('payment')
++  const refunds = await db.refunds.listByPayment(req.paymentId)
++  const remaining = payment.amountCents - refunds.reduce((sum, r) => sum + r.amountCents, 0)
++  if (remaining <= 0) return []
++  return [await refundPayment({ ...req, amountCents: remaining })]
++}
+`,
+  },
   { id: 'q-feed', title: 'Design a news feed', type: 'System design', skill: 'Distributed systems', difficulty: 'Hard', minutes: 45, languages: ['Any'], usedBy: 1105, summary: 'Fan-out on write or read, ranking, caching and a back-of-envelope estimate.' },
   { id: 'q-agent', title: 'Ship a CSV importer with an AI assistant', type: 'AI-assisted', skill: 'Working with AI', difficulty: 'Medium', minutes: 40, languages: ['TypeScript', 'Python'], usedBy: 688, summary: 'Use the built-in assistant to build and test an importer; we score the prompts and the review of its output.' },
   { id: 'q-sql', title: 'Monthly active accounts in SQL', type: 'Coding', skill: 'SQL', difficulty: 'Easy', minutes: 20, languages: ['PostgreSQL', 'MySQL'], usedBy: 1520, summary: 'Window functions over an events table with late-arriving rows.' },

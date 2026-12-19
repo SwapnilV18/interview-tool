@@ -5,10 +5,12 @@ import { ArrowLeft, Check, CircleAlert, Clock, ListChecks, Play, Send, Timer } f
 import { Badge, difficultyTone } from '../components/Badge'
 import { Button, ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
+import { CodeEditor } from '../components/CodeEditor'
 import { Container } from '../components/Container'
 import { Input, Textarea } from '../components/Field'
 import { LogoMark } from '../components/Logo'
 import { Modal } from '../components/Modal'
+import { TestResults } from '../components/TestResults'
 import { useToast } from '../components/Toast'
 import { cx } from '../lib/cx'
 import { formatClock, plural } from '../lib/format'
@@ -22,9 +24,12 @@ import {
 } from '../lib/assessments'
 import type { AssessmentSession } from '../lib/assessments'
 import { Link } from '../lib/router'
+import { runTests } from '../lib/runner'
+import type { RunResult } from '../lib/runner'
 import { useAssessments } from '../lib/store'
 import type { Assessment } from '../lib/store'
-import type { Question } from '../data'
+import { getProblem } from '../data'
+import type { Problem, Question } from '../data'
 
 /** Candidate assessment: enter a name, answer each question in a text box before time runs out, then submit. */
 export function AssessmentQuiz({ id }: { id: string }) {
@@ -130,7 +135,8 @@ function Intro({ a, count, onStart }: { a: Assessment; count: number; onStart: (
   const [error, setError] = useState('')
   const rules = [
     'The timer starts when you begin.',
-    'Type your answer in the box under each question.',
+    'For coding questions, write code in the editor and run the tests.',
+    'For other questions, type your answer in the box.',
     'Your answers save in this browser, so a reload is safe.',
     'The code test submits automatically when the time runs out.',
   ]
@@ -252,25 +258,7 @@ function Active({ a, questions, session, left }: { a: Assessment; questions: Que
 
         <ol className="mt-6 grid gap-4">
           {questions.map((q, index) => (
-            <Card as="li" key={q.id} className="p-5 sm:p-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="grid size-7 place-items-center rounded-[9px] bg-black/6 text-[13px] font-medium text-muted tabular-nums">{index + 1}</span>
-                <Badge tone={difficultyTone[q.difficulty]}>{q.difficulty}</Badge>
-                <Badge>{q.type}</Badge>
-                <Badge>{q.skill}</Badge>
-                <Badge>{q.minutes} min</Badge>
-              </div>
-              <h2 className="mt-3 text-[18px] leading-snug font-medium text-fg">{q.title}</h2>
-              <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{q.summary}</p>
-              <Textarea
-                label={`Your answer for question ${index + 1}`}
-                value={session.answers[q.id] ?? ''}
-                onChange={(e) => answerAssessmentQuestion(a.id, q.id, e.target.value)}
-                placeholder="Write your answer here."
-                maxLength={5000}
-                className="mt-4"
-              />
-            </Card>
+            <QuestionCard key={q.id} a={a} q={q} index={index} session={session} />
           ))}
         </ol>
 
@@ -297,6 +285,102 @@ function Active({ a, questions, session, left }: { a: Assessment; questions: Que
         </div>
       </Modal>
     </Frame>
+  )
+}
+
+function QuestionCard({ a, q, index, session }: { a: Assessment; q: Question; index: number; session: AssessmentSession }) {
+  const problem = q.problemId ? getProblem(q.problemId) : null
+  const answer = session.answers[q.id] ?? ''
+  return (
+    <Card as="li" className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="grid size-7 place-items-center rounded-[9px] bg-black/6 text-[13px] font-medium text-muted tabular-nums">{index + 1}</span>
+        <Badge tone={difficultyTone[q.difficulty]}>{q.difficulty}</Badge>
+        <Badge>{q.type}</Badge>
+        <Badge>{q.skill}</Badge>
+        <Badge>{q.minutes} min</Badge>
+      </div>
+      <h2 className="mt-3 text-[18px] leading-snug font-medium text-fg">{q.title}</h2>
+      <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{q.summary}</p>
+      {problem ? (
+        <ProblemTask a={a} q={q} index={index} problem={problem} session={session} />
+      ) : (
+        <>
+          {q.code && (
+            <div className="mt-4">
+              <p className="mb-1.5 text-[14px] font-medium text-fg">Code to review</p>
+              <pre className="scrollbar-thin max-h-[420px] overflow-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[12.5px] leading-5 text-fg ring-1 ring-inset ring-line">{q.code}</pre>
+            </div>
+          )}
+          <Textarea
+            label={`Your answer for question ${index + 1}`}
+            value={answer}
+            onChange={(e) => answerAssessmentQuestion(a.id, q.id, e.target.value)}
+            placeholder={q.code ? 'Write your review comments here.' : 'Write your answer here.'}
+            maxLength={5000}
+            className="mt-4"
+          />
+        </>
+      )}
+    </Card>
+  )
+}
+
+/** A coding question: statement, examples, constraints, a code editor and the visible tests. */
+function ProblemTask({ a, q, index, problem, session }: { a: Assessment; q: Question; index: number; problem: Problem; session: AssessmentSession }) {
+  const [run, setRun] = useState<RunResult | null>(null)
+  const [running, setRunning] = useState(false)
+  const code = session.answers[q.id] ?? problem.starter
+  const visibleTests = problem.tests.filter((t) => !t.hidden)
+
+  const runCode = async () => {
+    if (running) return
+    setRunning(true)
+    setRun(await runTests(code, problem.fn, visibleTests))
+    setRunning(false)
+  }
+
+  return (
+    <>
+      <div className="mt-4 grid gap-3 text-[14.5px] leading-relaxed text-muted">
+        {problem.statement.map((p) => (
+          <p key={p}>{p}</p>
+        ))}
+      </div>
+      <h3 className="mt-5 text-[14px] font-medium text-fg">Examples</h3>
+      <div className="mt-2 grid gap-2">
+        {problem.examples.map((ex) => (
+          <div key={ex.input} className="rounded-[12px] bg-surface-2 p-3 font-mono text-[12.5px] leading-5 ring-1 ring-inset ring-line">
+            <div><span className="text-faint">Input </span><span className="text-fg">{ex.input}</span></div>
+            <div><span className="text-faint">Output </span><span className="text-brand-text">{ex.output}</span></div>
+            {ex.note && <div className="mt-1 font-sans text-[13px] text-muted">{ex.note}</div>}
+          </div>
+        ))}
+      </div>
+      <h3 className="mt-5 text-[14px] font-medium text-fg">Constraints</h3>
+      <ul className="mt-2 grid list-disc gap-1 pl-5 text-[14px] text-muted marker:text-faint">
+        {problem.constraints.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+      <div className="mt-5 flex items-center justify-between gap-3">
+        <p className="text-[14px] font-medium text-fg">Your code for question {index + 1}</p>
+        <Button size="sm" variant="secondary" onClick={() => void runCode()} loading={running} icon={<Play className="size-3.5" />}>
+          Run tests
+        </Button>
+      </div>
+      <CodeEditor
+        label={`Code editor for question ${index + 1}: ${q.title}`}
+        value={code}
+        onChange={(v) => answerAssessmentQuestion(a.id, q.id, v)}
+        className="mt-2 h-[360px] rounded-[12px]"
+      />
+      {(run || running) && (
+        <div className="mt-3">
+          <TestResults run={run} running={running} />
+        </div>
+      )}
+    </>
   )
 }
 
