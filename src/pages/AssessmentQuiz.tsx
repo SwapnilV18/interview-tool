@@ -1,0 +1,347 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { ArrowLeft, Check, CircleAlert, Clock, ListChecks, Play, Send, Timer } from 'lucide-react'
+
+import { Badge, difficultyTone } from '../components/Badge'
+import { Button, ButtonLink } from '../components/Button'
+import { Card } from '../components/Card'
+import { Container } from '../components/Container'
+import { Input, Textarea } from '../components/Field'
+import { LogoMark } from '../components/Logo'
+import { Modal } from '../components/Modal'
+import { useToast } from '../components/Toast'
+import { cx } from '../lib/cx'
+import { formatClock, plural } from '../lib/format'
+import {
+  answerAssessmentQuestion,
+  assessmentQuestions,
+  startAssessmentSession,
+  submitAssessmentSession,
+  useAssessmentSessions,
+  useAssessmentSync,
+} from '../lib/assessments'
+import type { AssessmentSession } from '../lib/assessments'
+import { Link } from '../lib/router'
+import { useAssessments } from '../lib/store'
+import type { Assessment } from '../lib/store'
+import type { Question } from '../data'
+
+/** Candidate assessment: enter a name, answer each question in a text box before time runs out, then submit. */
+export function AssessmentQuiz({ id }: { id: string }) {
+  const [saved] = useAssessments()
+  const [sessions] = useAssessmentSessions()
+  const now = useNow()
+  const synced = useAssessmentSync(id)
+  const a = saved.find((x) => x.id === id)
+  const session = sessions[id]
+  const questions = a ? assessmentQuestions(a) : []
+
+  // The assessment submits automatically when the time runs out.
+  useEffect(() => {
+    if (!a || !session || session.submittedAt) return
+    if (now - session.startedAt >= a.minutes * 60 * 1000) submitAssessmentSession(id)
+  }, [now, a, session, id])
+
+  if (!a && !synced) {
+    return (
+      <Frame
+        right={
+          <ButtonLink href="/" variant="ghost" size="sm" className="ml-auto" icon={<ArrowLeft className="size-4" />}>
+            Back to home
+          </ButtonLink>
+        }
+      >
+        <div className="flex flex-1 items-center justify-center px-4 py-20" role="status" aria-live="polite">
+          <p className="text-[15px] text-muted">Loading code test…</p>
+        </div>
+      </Frame>
+    )
+  }
+
+  if (!a) {
+    return (
+      <Frame
+        right={
+          <ButtonLink href="/" variant="ghost" size="sm" className="ml-auto" icon={<ArrowLeft className="size-4" />}>
+            Back to home
+          </ButtonLink>
+        }
+      >
+        <div className="flex flex-1 items-center justify-center px-4 py-20">
+          <div className="max-w-lg text-center">
+            <div className="mx-auto grid size-12 place-items-center rounded-[14px] bg-danger/10 text-danger">
+              <CircleAlert aria-hidden className="size-5" />
+            </div>
+            <h1 className="mt-4 text-[28px] leading-tight font-normal tracking-[-0.02em]">Code test not found</h1>
+            <p className="mt-2 text-[15px] leading-relaxed text-muted">This link is invalid, or the code test was deleted, or the server was restarted after it was made. Ask the interviewer for a new link, or reload the page while the Code tests page is open.</p>
+            <ButtonLink href="/" variant="secondary" className="mt-6" icon={<ArrowLeft className="size-4" />}>
+              Back to home
+            </ButtonLink>
+          </div>
+        </div>
+      </Frame>
+    )
+  }
+
+  if (!session) return <Intro a={a} count={questions.length} onStart={(name) => startAssessmentSession(id, name)} />
+
+  if (session.submittedAt) {
+    return (
+      <Frame
+        right={
+          <>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-medium">{a.name}</p>
+              <p className="truncate text-[12.5px] text-muted">{session.candidateName}</p>
+            </div>
+            <Badge tone="brand" dot>
+              Submitted
+            </Badge>
+          </>
+        }
+      >
+        <Result a={a} questions={questions} session={session} />
+      </Frame>
+    )
+  }
+
+  const left = a.minutes * 60 - (now - session.startedAt) / 1000
+  return <Active a={a} questions={questions} session={session} left={left} />
+}
+
+function Frame({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col bg-bg">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-black/7 bg-white/90 px-3 backdrop-blur-xl sm:px-4">
+        <Link href="/" aria-label="Interview Tool home" className="grid size-10 shrink-0 place-items-center rounded-lg">
+          <LogoMark />
+        </Link>
+        {right}
+      </header>
+      <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {children}
+      </main>
+    </div>
+  )
+}
+
+function Intro({ a, count, onStart }: { a: Assessment; count: number; onStart: (name: string) => void }) {
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const rules = [
+    'The timer starts when you begin.',
+    'Type your answer in the box under each question.',
+    'Your answers save in this browser, so a reload is safe.',
+    'The code test submits automatically when the time runs out.',
+  ]
+
+  const start = (e: FormEvent) => {
+    e.preventDefault()
+    const clean = name.trim()
+    if (clean.length < 2) return setError('Enter your name to start.')
+    if (clean.length > 50) return setError('Keep your name under 50 characters.')
+    setError('')
+    onStart(clean)
+  }
+
+  return (
+    <Frame
+      right={
+        <ButtonLink href="/" variant="ghost" size="sm" className="ml-auto" icon={<ArrowLeft className="size-4" />}>
+          Back to home
+        </ButtonLink>
+      }
+    >
+      <div className="relative isolate flex-1">
+        <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_60%_60%_at_50%_0%,#0c302c,transparent_75%)]" />
+        <div className="mx-auto grid max-w-[1080px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:py-20">
+          <div>
+            <p className="text-[14px] font-medium text-brand-text">Code test</p>
+            <h1 className="mt-3 text-balance text-[36px] leading-[1.06] font-normal tracking-[-0.03em] text-stage sm:text-[50px]">{a.name}</h1>
+            <p className="mt-4 max-w-[560px] text-[17px] leading-relaxed text-muted">
+              {a.role}. Answer {plural(count, 'question')} in {a.minutes} minutes.
+            </p>
+            <ul className="mt-8 grid gap-3">
+              {rules.map((rule) => (
+                <li key={rule} className="flex items-start gap-3 text-[15.5px]">
+                  <span aria-hidden className="round mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand/15 text-brand-text">
+                    <Check className="size-3" strokeWidth={3} />
+                  </span>
+                  {rule}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <Card className="p-6 sm:p-7">
+            <h2 className="text-[20px] font-medium">Ready to start?</h2>
+            <p className="mt-1.5 text-[14px] text-muted">Enter your name to start.</p>
+            <form onSubmit={start} noValidate className="mt-5 grid gap-5">
+              <Input label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={error} maxLength={50} placeholder="e.g. Priya Sharma" />
+              <div className="grid grid-cols-2 gap-3 text-[13.5px]">
+                <div className="rounded-[12px] bg-surface-2 p-3.5 ring-1 ring-inset ring-line">
+                  <Clock aria-hidden className="size-4 text-brand-text" />
+                  <p className="mt-2 text-muted">Time limit</p>
+                  <p className="mt-0.5 text-[15px] font-medium text-fg">{a.minutes} minutes</p>
+                </div>
+                <div className="rounded-[12px] bg-surface-2 p-3.5 ring-1 ring-inset ring-line">
+                  <ListChecks aria-hidden className="size-4 text-brand-text" />
+                  <p className="mt-2 text-muted">Questions</p>
+                  <p className="mt-0.5 text-[15px] font-medium text-fg">{plural(count, 'question')}</p>
+                </div>
+              </div>
+              <Button type="submit" size="lg" className="w-full" icon={<Play className="size-4" />}>
+                Start code test
+              </Button>
+            </form>
+          </Card>
+        </div>
+      </div>
+    </Frame>
+  )
+}
+
+function Active({ a, questions, session, left }: { a: Assessment; questions: Question[]; session: AssessmentSession; left: number }) {
+  const toast = useToast()
+  const [confirm, setConfirm] = useState(false)
+  const total = questions.length
+  const answered = questions.filter((q) => (session.answers[q.id] ?? '').trim() !== '').length
+  const unanswered = total - answered
+
+  const submit = () => {
+    submitAssessmentSession(a.id)
+    setConfirm(false)
+    toast('Submitted. Your answers are saved.')
+  }
+
+  const header = (
+    <>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15px] font-medium">{a.name}</p>
+        <p className="hidden truncate text-[12.5px] text-muted sm:block">{session.candidateName}</p>
+      </div>
+      <span
+        role="timer"
+        aria-label={`Time left: ${formatClock(left)}`}
+        className={cx(
+          'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 font-mono text-[14px] tabular-nums ring-1 ring-inset',
+          left <= 0 ? 'bg-danger/10 text-danger ring-danger/30' : left < 300 ? 'text-amber ring-amber/30' : 'text-fg ring-line-strong',
+        )}
+      >
+        <Timer aria-hidden className="size-3.5" />
+        {left <= 0 ? 'Time is up' : formatClock(left)}
+      </span>
+      <Button size="sm" onClick={() => setConfirm(true)} icon={<Send className="size-3.5" />}>
+        Submit
+      </Button>
+    </>
+  )
+
+  return (
+    <Frame right={header}>
+      <Container className="py-6 sm:py-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-[22px] leading-tight font-normal tracking-[-0.02em]">{a.name}</h1>
+          <p className="text-[13px] text-muted">
+            {answered} of {total} answered
+          </p>
+        </div>
+        <div className="round mt-3 h-1.5 overflow-hidden rounded-full bg-black/7" role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={total} aria-valuenow={answered}>
+          <div className="round h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${total ? (answered / total) * 100 : 0}%` }} />
+        </div>
+
+        <ol className="mt-6 grid gap-4">
+          {questions.map((q, index) => (
+            <Card as="li" key={q.id} className="p-5 sm:p-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="grid size-7 place-items-center rounded-[9px] bg-black/6 text-[13px] font-medium text-muted tabular-nums">{index + 1}</span>
+                <Badge tone={difficultyTone[q.difficulty]}>{q.difficulty}</Badge>
+                <Badge>{q.type}</Badge>
+                <Badge>{q.skill}</Badge>
+                <Badge>{q.minutes} min</Badge>
+              </div>
+              <h2 className="mt-3 text-[18px] leading-snug font-medium text-fg">{q.title}</h2>
+              <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{q.summary}</p>
+              <Textarea
+                label={`Your answer for question ${index + 1}`}
+                value={session.answers[q.id] ?? ''}
+                onChange={(e) => answerAssessmentQuestion(a.id, q.id, e.target.value)}
+                placeholder="Write your answer here."
+                maxLength={5000}
+                className="mt-4"
+              />
+            </Card>
+          ))}
+        </ol>
+
+        <div className="mt-6 flex justify-end">
+          <Button icon={<Send className="size-4" />} onClick={() => setConfirm(true)}>
+            Submit answers
+          </Button>
+        </div>
+      </Container>
+
+      <Modal
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title="Submit your answers?"
+        description={unanswered > 0 ? `${plural(unanswered, 'question')} ${unanswered === 1 ? 'is' : 'are'} unanswered. You cannot change answers after you submit.` : 'You answered every question. You cannot change answers after you submit.'}
+      >
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" onClick={() => setConfirm(false)}>
+            Keep working
+          </Button>
+          <Button onClick={submit} icon={<Send className="size-4" />}>
+            Submit answers
+          </Button>
+        </div>
+      </Modal>
+    </Frame>
+  )
+}
+
+function Result({ a, questions, session }: { a: Assessment; questions: Question[]; session: AssessmentSession }) {
+  const used = Math.max(0, Math.round(((session.submittedAt ?? Date.now()) - session.startedAt) / 1000))
+  const answered = questions.filter((q) => (session.answers[q.id] ?? '').trim() !== '').length
+  const unanswered = questions.length - answered
+
+  return (
+    <Container className="py-6 sm:py-8">
+      <Card className="p-6 sm:p-7">
+        <p className="text-[13px] font-medium text-brand-text">Code test submitted</p>
+        <h1 className="mt-1 text-[28px] leading-tight font-normal tracking-[-0.025em] sm:text-[34px]">{a.name}</h1>
+        <p className="mt-2 max-w-[640px] text-[15px] leading-relaxed text-muted">
+          {session.candidateName}, you used {formatClock(used)} of {formatClock(a.minutes * 60)} and answered {answered} of {questions.length} {questions.length === 1 ? 'question' : 'questions'}.{unanswered > 0 ? ` ${plural(unanswered, 'question')} left unanswered.` : ''} Your answers are saved.
+        </p>
+      </Card>
+
+      <div className="mt-6 grid gap-4">
+        <h2 className="text-[20px] font-medium">Your answers</h2>
+        {questions.map((q, index) => {
+          const given = (session.answers[q.id] ?? '').trim()
+          return (
+            <Card as="article" key={q.id} className="p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="grid size-7 place-items-center rounded-[9px] bg-black/6 text-[13px] font-medium text-muted tabular-nums">{index + 1}</span>
+                <Badge tone={given ? 'brand' : 'amber'}>{given ? 'Answered' : 'Not answered'}</Badge>
+                <Badge>{q.type}</Badge>
+                <Badge>{q.skill}</Badge>
+              </div>
+              <h3 className="mt-3 text-[16.5px] leading-snug font-medium text-fg">{q.title}</h3>
+              <p className="mt-2 rounded-[12px] bg-surface-2 px-3.5 py-3 text-[14.5px] leading-relaxed whitespace-pre-wrap text-muted ring-1 ring-inset ring-line">{given || 'No answer given.'}</p>
+            </Card>
+          )
+        })}
+      </div>
+    </Container>
+  )
+}
+
+function useNow(ms = 1000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), ms)
+    return () => window.clearInterval(id)
+  }, [ms])
+  return now
+}
