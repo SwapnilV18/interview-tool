@@ -10,7 +10,7 @@ import { Drawer } from '../components/Drawer'
 import { MiniSelect } from '../components/Field'
 import { EmptyState } from '../components/Misc'
 import { useToast } from '../components/Toast'
-import { DIFFICULTIES, getAnyProblem, QUESTION_TYPES, QUESTIONS } from '../data'
+import { DIFFICULTIES, getAnyProblem, PROBLEMS, QUESTION_TYPES, QUESTIONS } from '../data'
 import type { Question } from '../data'
 import { cx } from '../lib/cx'
 import { useStored } from '../lib/storage'
@@ -133,7 +133,7 @@ export function Library() {
               <Button className="flex-1" variant={inDraft(open.id) ? 'secondary' : 'primary'} onClick={() => toggle(open)}>
                 {inDraft(open.id) ? 'Remove from draft' : 'Add to draft'}
               </Button>
-              {open.problemId && (
+              {open.problemId && PROBLEMS.some((p) => p.id === open.problemId) && (
                 <ButtonLink href={`/demo?problem=${open.problemId}`} variant="ghost">
                   Try it
                 </ButtonLink>

@@ -41,6 +41,19 @@ export function Assessments() {
     return () => window.removeEventListener('focus', onFocus)
   }, [saved])
 
+  // Drop question ids that left the library (for example the old JavaScript coding questions).
+  useEffect(() => {
+    let changed = false
+    const next = saved.map((a) => {
+      const ids = a.questionIds.filter((qid) => !!questionById(qid))
+      if (ids.length === a.questionIds.length) return a
+      changed = true
+      return { ...a, questionIds: ids }
+    })
+    if (changed) setSaved(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const questions = draft.questionIds.map(questionById).filter((q) => !!q)
   const total = questions.reduce((n, q) => n + questionMinutes(draft, q), 0)
 
@@ -68,12 +81,26 @@ export function Assessments() {
     e.preventDefault()
     const errs: Errors = {}
     if (draft.name.trim().length < 2) errs.name = 'Name the code test, for example “Backend screen”.'
-    if (!draft.questionIds.length) errs.questions = 'Add at least one question from the library.'
+    if (!questions.length) errs.questions = 'Add at least one question from the library.'
     if (!Number.isFinite(draft.minutes) || draft.minutes < 3 || draft.minutes > 240) errs.minutes = 'Set a time limit from 3 to 240 minutes.'
     else if (total > draft.minutes) errs.minutes = `The questions need ${total} minutes. Raise the limit or lower a question's minutes.`
     setErrors(errs)
     if (Object.keys(errs).length) return
-    const a: Assessment = { ...draft, name: draft.name.trim(), minutes: Math.round(draft.minutes), id: `as-${Date.now().toString(36)}`, invited: [], createdAt: new Date().toISOString() }
+    // Drop question ids that are no longer in the library (for example old JavaScript questions).
+    const minutesByQuestion: Record<string, number> = {}
+    for (const q of questions) {
+      if (draft.minutesByQuestion?.[q.id] !== undefined) minutesByQuestion[q.id] = questionMinutes(draft, q)
+    }
+    const a: Assessment = {
+      ...draft,
+      name: draft.name.trim(),
+      minutes: Math.round(draft.minutes),
+      questionIds: questions.map((q) => q.id),
+      minutesByQuestion,
+      id: `as-${Date.now().toString(36)}`,
+      invited: [],
+      createdAt: new Date().toISOString(),
+    }
     setSaved((s) => [a, ...s])
     setDraft({ ...EMPTY_DRAFT, questionIds: [], minutesByQuestion: {} })
     toast(`Saved ${a.name}. Copy the candidate link to share it.`)
@@ -201,7 +228,7 @@ export function Assessments() {
                   </IconButton>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Badge>{plural(a.questionIds.length, 'question')}</Badge>
+                  <Badge>{plural(assessmentQuestions(a).length, 'question')}</Badge>
                   <Badge>
                     <Clock aria-hidden className="size-3" /> {a.minutes} min
                   </Badge>

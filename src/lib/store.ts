@@ -46,7 +46,7 @@ export type Assessment = {
 
 export type Draft = Omit<Assessment, 'id' | 'createdAt' | 'invited'>
 
-export const EMPTY_DRAFT: Draft = { name: '', role: 'Senior backend engineer', minutes: 60, aiAllowed: true, questionIds: ['q-rate', 'q-pr'] }
+export const EMPTY_DRAFT: Draft = { name: '', role: 'Senior backend engineer', minutes: 60, aiAllowed: true, questionIds: [] }
 
 export const useAttempts = () => useStored<Attempt[]>('attempts', [])
 export const useReviews = () => useStored<Record<string, Review>>('review', {})

@@ -228,7 +228,8 @@ export const JAVA_PROBLEMS = (javaProblemsJson as unknown as Problem[]).map((p) 
 export const getAnyProblem = (id: string | null | undefined) =>
   PROBLEMS.find((p) => p.id === id) ?? JAVA_PROBLEMS.find((p) => p.id === id) ?? PROBLEMS[0]
 
-/* Question library. `problemId` marks the ones you can try in the demo. */
+/* Question library for code tests. `problemId` marks runnable coding questions (Java only today).
+   The JavaScript problems in PROBLEMS above power the /demo sample challenge, not code tests. */
 export type QuestionType = 'Coding' | 'Debugging' | 'Code review' | 'System design' | 'AI-assisted' | 'Multiple choice'
 export type Question = {
   id: string
@@ -255,9 +256,6 @@ export const QUESTION_TYPES: QuestionType[] = ['Coding', 'Debugging', 'Code revi
 export const DIFFICULTIES: Difficulty[] = ['Easy', 'Medium', 'Hard']
 
 export const QUESTIONS: Question[] = [
-  { id: 'q-merge', title: 'Merge booking windows', type: 'Coding', skill: 'Arrays and sorting', difficulty: 'Easy', minutes: 20, languages: ['JavaScript'], usedBy: 1840, summary: 'Merge overlapping intervals and explain the complexity.', problemId: 'merge-windows' },
-  { id: 'q-rate', title: 'Sliding-window rate limiter', type: 'Coding', skill: 'Queues and time windows', difficulty: 'Medium', minutes: 30, languages: ['JavaScript'], usedBy: 1312, summary: 'Allow or refuse requests inside a rolling window in linear time.', problemId: 'rate-limiter' },
-  { id: 'q-words', title: 'Most frequent words', type: 'Coding', skill: 'Hash maps', difficulty: 'Easy', minutes: 15, languages: ['JavaScript'], usedBy: 2210, summary: 'Count and rank words with deterministic tie-breaking.', problemId: 'top-words' },
   { id: 'q-java-merge', title: 'Merge booking windows (Java)', type: 'Coding', skill: 'Arrays and sorting', difficulty: 'Easy', minutes: 20, languages: ['Java 15'], usedBy: 320, summary: 'Merge overlapping intervals in Java. The code runs on the home server.', problemId: 'java-merge' },
   { id: 'q-java-rate', title: 'Sliding-window rate limiter (Java)', type: 'Coding', skill: 'Queues and time windows', difficulty: 'Medium', minutes: 30, languages: ['Java 15'], usedBy: 260, summary: 'Allow or refuse requests inside a rolling window in linear time, in Java.', problemId: 'java-rate' },
   { id: 'q-java-words', title: 'Most frequent words (Java)', type: 'Coding', skill: 'Hash maps', difficulty: 'Easy', minutes: 15, languages: ['Java 15'], usedBy: 410, summary: 'Count and rank words with deterministic tie-breaking, in Java.', problemId: 'java-words' },
