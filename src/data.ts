@@ -263,87 +263,73 @@ export const QUESTIONS: Question[] = [
   { id: 'q-java-bug-words', title: 'Find the bug: count words', type: 'Debugging', skill: 'Debugging', difficulty: 'Easy', minutes: 8, languages: ['Java 15'], usedBy: 150, summary: 'A short Java method counts words wrong when spaces repeat. Fix it and run the tests.', problemId: 'java-bug-words' },
   { id: 'q-cache', title: 'Fix the leaking LRU cache', type: 'Debugging', skill: 'Data structures', difficulty: 'Medium', minutes: 30, languages: ['TypeScript', 'Java'], usedBy: 964, summary: 'A cache passes its tests but grows without bound in production. Find out why.' },
   {
-    id: 'q-pr', title: 'Review a payments pull request', type: 'Code review', skill: 'Code quality', difficulty: 'Medium', minutes: 25, languages: ['TypeScript'], usedBy: 731,
-    summary: 'Leave review comments on a payments refund diff with two real bugs and a race.',
+    id: 'q-pr', title: 'Review a Java payments refund pull request', type: 'Code review', skill: 'Code quality', difficulty: 'Medium', minutes: 25, languages: ['Java 15'], usedBy: 731,
+    summary: 'Leave review comments on a Java refund service diff with two real bugs and a race.',
     answerText:
-      '1) Race in refundPayment: it reads the refunds, then inserts a new row. Two requests at the same time can both pass the limit check and refund more than the captured amount. Lock the payment row in a transaction (SELECT ... FOR UPDATE) before you read the refunds.\n2) The gateway refund runs before the ledger entry. If ledger.record throws, the money has left the gateway, but the refund stays pending and the caller sees an error. A retry refunds again because there is no idempotency key. Send an idempotency key to the gateway, and write the ledger entry in the same transaction as the status change.\n3) refundAll reads the remaining amount, then calls refundPayment, which reads again. Two refundAll calls can over-refund. Count only settled and pending refunds, and do the read and insert under the same lock.',
-    code: `diff --git a/src/payments/refund.ts b/src/payments/refund.ts
-index 3f1c2a1..b8e4d02 100644
---- a/src/payments/refund.ts
-+++ b/src/payments/refund.ts
-@@ -1,27 +1,62 @@
- import { db } from '../db'
- import { ledger } from '../ledger'
- import { gateway } from './gateway'
- import { NotFoundError, ConflictError, GatewayError } from '../errors'
+      '1) Race in refundPayment: it reads the refunds, then inserts a new row. Two requests at the same time can both pass the limit check and refund more than the captured amount. Lock the payment row in a transaction (SELECT ... FOR UPDATE) before you read the refunds.\n2) The gateway refund runs before the ledger entry. If ledger.record throws, the money has left the gateway, but the refund stays PENDING and the caller sees an error. A retry refunds again because there is no idempotency key. Send the refund id as an idempotency key to the gateway, and write the ledger entry in the same transaction as the status change.\n3) The limit check sums every refund, including FAILED ones, so one failed refund blocks new refunds. Count only PENDING and SETTLED refunds, and do the read and insert under the same lock. refundAll also reads the remaining amount, then calls refundPayment, which reads again. Two refundAll calls can over-refund.',
+    code: `diff --git a/src/main/java/com/shop/payments/RefundService.java b/src/main/java/com/shop/payments/RefundService.java
+index 512c658..f7fe0dd 100644
+--- a/src/main/java/com/shop/payments/RefundService.java
++++ b/src/main/java/com/shop/payments/RefundService.java
+@@ -1,5 +1,7 @@
+ package com.shop.payments;
  
- export type RefundRequest = {
-   paymentId: string
-   amountCents: number
-   reason: string
- }
- 
- export type Refund = {
-   id: string
-   paymentId: string
-   amountCents: number
-   status: 'pending' | 'settled' | 'failed'
- }
- 
--export async function refundPayment(paymentId: string, amountCents: number): Promise<Refund> {
--  const payment = await db.payments.get(paymentId)
--  if (!payment) throw new NotFoundError('payment')
--  if (payment.status !== 'captured') throw new ConflictError('payment is not captured')
--  if (amountCents <= 0 || amountCents > payment.amountCents) throw new ConflictError('bad amount')
--  const refund = await db.refunds.insert({ paymentId, amountCents, status: 'pending' })
--  await gateway.refund(payment.chargeId, amountCents)
--  await db.refunds.update(refund.id, { status: 'settled' })
--  return { ...refund, status: 'settled' }
--}
-+export async function refundPayment(req: RefundRequest): Promise<Refund> {
-+  const payment = await db.payments.get(req.paymentId)
-+  if (!payment) throw new NotFoundError('payment')
-+  if (payment.status !== 'captured') throw new ConflictError('payment is not captured')
-+  if (req.amountCents <= 0) throw new ConflictError('bad amount')
++import java.util.List;
 +
-+  const refunds = await db.refunds.listByPayment(req.paymentId)
-+  const refunded = refunds.reduce((sum, r) => sum + r.amountCents, 0)
-+  if (refunded + req.amountCents > payment.amountCents) {
-+    throw new ConflictError('refund exceeds the captured amount')
+ public class RefundService {
+   private final PaymentRepository payments;
+   private final RefundRepository refunds;
+@@ -13,19 +15,46 @@ public class RefundService {
+     this.gateway = gateway;
+   }
+ 
+-  public Refund refundPayment(String paymentId, long amountCents) {
++  public Refund refundPayment(String paymentId, long amountCents, String reason) {
+     Payment payment = payments.findById(paymentId)
+         .orElseThrow(() -> new NotFoundException("payment"));
+     if (!"CAPTURED".equals(payment.getStatus())) {
+       throw new ConflictException("payment is not captured");
+     }
+-    if (amountCents <= 0 || amountCents > payment.getAmountCents()) {
++    if (amountCents <= 0) {
+       throw new ConflictException("bad amount");
+     }
+-    Refund refund = refunds.insert(new Refund(paymentId, amountCents, RefundStatus.PENDING));
+-    gateway.refund(payment.getChargeId(), amountCents);
++
++    List<Refund> existing = refunds.findByPaymentId(paymentId);
++    long refunded = existing.stream().mapToLong(Refund::getAmountCents).sum();
++    if (refunded + amountCents > payment.getAmountCents()) {
++      throw new ConflictException("refund exceeds the captured amount");
++    }
++
++    Refund refund = refunds.insert(
++        new Refund(paymentId, amountCents, reason, RefundStatus.PENDING));
++
++    try {
++      gateway.refund(payment.getChargeId(), amountCents);
++    } catch (GatewayException e) {
++      refunds.updateStatus(refund.getId(), RefundStatus.FAILED);
++      throw new PaymentGatewayException("refund failed", e);
++    }
++
+     ledger.record(payment.getAccountId(), "refund", amountCents, refund.getId());
+     refunds.updateStatus(refund.getId(), RefundStatus.SETTLED);
+     return refund.withStatus(RefundStatus.SETTLED);
+   }
++
++  public List<Refund> refundAll(String paymentId, String reason) {
++    Payment payment = payments.findById(paymentId)
++        .orElseThrow(() -> new NotFoundException("payment"));
++    List<Refund> existing = refunds.findByPaymentId(paymentId);
++    long remaining = payment.getAmountCents()
++        - existing.stream().mapToLong(Refund::getAmountCents).sum();
++    if (remaining <= 0) {
++      return List.of();
++    }
++    return List.of(refundPayment(paymentId, remaining, reason));
 +  }
-+
-+  const refund = await db.refunds.insert({
-+    paymentId: req.paymentId,
-+    amountCents: req.amountCents,
-+    reason: req.reason,
-+    status: 'pending',
-+  })
-+
-+  try {
-+    await gateway.refund(payment.chargeId, req.amountCents)
-+  } catch (err) {
-+    await db.refunds.update(refund.id, { status: 'failed' })
-+    throw new GatewayError('refund failed', { cause: err })
-+  }
-+
-+  await ledger.record({
-+    account: payment.accountId,
-+    type: 'refund',
-+    amountCents: req.amountCents,
-+    reference: refund.id,
-+  })
-+  await db.refunds.update(refund.id, { status: 'settled' })
-+  return { ...refund, status: 'settled' }
-+}
-+
-+export async function refundAll(req: Omit<RefundRequest, 'amountCents'>): Promise<Refund[]> {
-+  const payment = await db.payments.get(req.paymentId)
-+  if (!payment) throw new NotFoundError('payment')
-+  const refunds = await db.refunds.listByPayment(req.paymentId)
-+  const remaining = payment.amountCents - refunds.reduce((sum, r) => sum + r.amountCents, 0)
-+  if (remaining <= 0) return []
-+  return [await refundPayment({ ...req, amountCents: remaining })]
-+}
+ }
 `,
   },
   { id: 'q-feed', title: 'Design a news feed', type: 'System design', skill: 'Distributed systems', difficulty: 'Hard', minutes: 45, languages: ['Any'], usedBy: 1105, summary: 'Fan-out on write or read, ranking, caching and a back-of-envelope estimate.' },
