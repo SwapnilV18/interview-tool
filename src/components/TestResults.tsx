@@ -20,16 +20,22 @@ export function TestResults({ run, running, className }: { run: RunResult | null
   const passed = visible.filter((r) => r.pass).length
   return (
     <div className={className}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2" role="status">
-        <p className="text-[15px] font-medium">
-          <span className={passed === visible.length ? 'text-brand-text' : 'text-amber'}>
-            {passed} of {visible.length} passed
-          </span>
-          <span className="ml-2 text-[13px] font-normal text-faint">{run.ms} ms</span>
-        </p>
-      </div>
+      {visible.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2" role="status">
+          <p className="text-[15px] font-medium">
+            <span className={passed === visible.length ? 'text-brand-text' : 'text-amber'}>
+              {passed} of {visible.length} passed
+            </span>
+            <span className="ml-2 text-[13px] font-normal text-faint">{run.ms} ms</span>
+          </p>
+        </div>
+      )}
       {run.error && (
-        <Notice tone="error" title={run.timedOut ? 'Time limit exceeded' : 'Your code threw an error'} className="mb-3">
+        <Notice
+          tone="error"
+          title={run.timedOut ? 'Time limit exceeded' : visible.length === 0 ? 'Could not run the tests' : 'Your code threw an error'}
+          className="mb-3"
+        >
           <code className="font-mono text-[13px] break-words">{run.error}</code>
         </Notice>
       )}

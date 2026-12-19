@@ -57,6 +57,8 @@ POSTGRES_DB=interview_tool
 POSTGRES_USER=interview
 POSTGRES_PASSWORD=$(rand 24)
 API_PORT=${API_PORT:-18080}
+PISTON_PORT=${PISTON_PORT:-19000}
+PISTON_JAVA_VERSION=15
 ADMIN_KEY=$(rand 24)
 ALLOWED_ORIGINS=*
 API_DOMAIN=$domain
@@ -76,16 +78,18 @@ API_PORT_VALUE="${API_PORT:-$(envval API_PORT)}"
 API_PORT_VALUE="${API_PORT_VALUE:-18080}"
 POSTGRES_PORT_VALUE="${POSTGRES_PORT:-$(envval POSTGRES_PORT)}"
 POSTGRES_PORT_VALUE="${POSTGRES_PORT_VALUE:-15432}"
+PISTON_PORT_VALUE="${PISTON_PORT:-$(envval PISTON_PORT)}"
+PISTON_PORT_VALUE="${PISTON_PORT_VALUE:-19000}"
 ADMIN_KEY_VALUE="$(envval ADMIN_KEY)"
 DOMAIN_VALUE="$(envval API_DOMAIN)"
 TOKEN_VALUE="$(envval CLOUDFLARE_TUNNEL_TOKEN)"
 
 echo
-echo "1/3  Postgres container on 127.0.0.1:${POSTGRES_PORT_VALUE}"
+echo "1/4  Postgres container on 127.0.0.1:${POSTGRES_PORT_VALUE}"
 ./scripts/postgres.sh start
 
 echo
-echo "2/3  Building and starting the API container on 127.0.0.1:${API_PORT_VALUE}"
+echo "2/4  Building and starting the API container on 127.0.0.1:${API_PORT_VALUE}"
 docker compose up -d --build api
 
 echo -n "Waiting for the API"
@@ -107,7 +111,23 @@ curl -fsS "http://127.0.0.1:${API_PORT_VALUE}/api/health"
 echo
 
 echo
-echo "3/3  Cloudflare Tunnel"
+echo "3/4  Java sandbox (Piston) on 127.0.0.1:${PISTON_PORT_VALUE}"
+docker compose up -d piston
+for _ in $(seq 1 30); do
+  if curl -fsS "http://127.0.0.1:${PISTON_PORT_VALUE}/api/v2/runtimes" >/dev/null 2>&1; then break; fi
+  sleep 2
+done
+if curl -fsS "http://127.0.0.1:${PISTON_PORT_VALUE}/api/v2/runtimes" 2>/dev/null | grep -q '"language":"java"'; then
+  echo "Java is installed in Piston."
+elif curl -fsS -X POST "http://127.0.0.1:${PISTON_PORT_VALUE}/api/v2/packages" -H 'content-type: application/json' -d '{"language":"java","version":"15.x"}' >/dev/null 2>&1; then
+  echo "Java 15 is installed in Piston."
+else
+  echo "Java install in Piston failed. Check: docker compose logs piston"
+  echo "Then run: curl -X POST http://127.0.0.1:${PISTON_PORT_VALUE}/api/v2/packages -H 'content-type: application/json' -d '{\"language\":\"java\",\"version\":\"15.x\"}'"
+fi
+
+echo
+echo "4/4  Cloudflare Tunnel"
 if [ -n "$TOKEN_VALUE" ]; then
   docker compose --profile tunnel up -d tunnel
   echo "Tunnel container started."

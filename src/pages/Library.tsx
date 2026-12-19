@@ -10,8 +10,9 @@ import { Drawer } from '../components/Drawer'
 import { MiniSelect } from '../components/Field'
 import { EmptyState } from '../components/Misc'
 import { useToast } from '../components/Toast'
-import { DIFFICULTIES, getProblem, QUESTION_TYPES, QUESTIONS } from '../data'
+import { DIFFICULTIES, getAnyProblem, QUESTION_TYPES, QUESTIONS } from '../data'
 import type { Question } from '../data'
+import { cx } from '../lib/cx'
 import { useStored } from '../lib/storage'
 import { useDraft } from '../lib/store'
 
@@ -147,8 +148,10 @@ export function Library() {
   )
 }
 
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
+
 function Preview({ q }: { q: Question }) {
-  const p = q.problemId ? getProblem(q.problemId) : null
+  const p = q.problemId ? getAnyProblem(q.problemId) : null
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap gap-2">
@@ -157,12 +160,36 @@ function Preview({ q }: { q: Question }) {
         <Badge>{q.skill}</Badge>
       </div>
       <p className="text-[15.5px] leading-relaxed text-muted">{p ? p.statement.join(' ') : q.summary}</p>
+      {q.choices && (
+        <div className="grid gap-2">
+          <p className="text-[13px] font-medium text-brand-text">Answer key</p>
+          <ol className="grid gap-1.5">
+            {q.choices.map((choice, i) => (
+              <li
+                key={i}
+                className={cx(
+                  'rounded-[10px] px-3 py-2 font-mono text-[12px] leading-5 ring-1 ring-inset',
+                  i === q.answer ? 'bg-brand/8 text-fg ring-brand/40' : 'bg-surface-2 text-muted ring-line',
+                )}
+              >
+                <span className="mr-2 font-sans font-medium">{LETTERS[i]}</span>
+                {choice}
+                {i === q.answer && <span className="ml-2 font-sans text-[12px] font-medium text-brand-text">Right answer</span>}
+              </li>
+            ))}
+          </ol>
+          {q.explanation && <p className="text-[13.5px] leading-relaxed text-muted">{q.explanation}</p>}
+        </div>
+      )}
+      {q.code && (
+        <pre className="scrollbar-thin max-h-[320px] overflow-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[12px] leading-5 text-fg ring-1 ring-inset ring-line">{q.code}</pre>
+      )}
       <dl className="grid grid-cols-2 gap-3 text-[14px]">
         {[
           ['Time limit', `${q.minutes} minutes`],
           ['Used by', `${q.usedBy.toLocaleString()} teams`],
           ['Languages', q.languages.join(', ')],
-          ['Scoring', p ? `${p.tests.length} tests, ${p.tests.filter((t) => t.hidden).length} hidden` : 'Rubric, 4 criteria'],
+          ['Scoring', p ? (p.lang === 'java' ? `${p.tests.length} tests on the home server, ${p.javaVersion ?? 'Java'}` : `${p.tests.length} tests, ${p.tests.filter((t) => t.hidden).length} hidden`) : q.choices ? 'One right choice' : 'Rubric, 4 criteria'],
         ].map(([k, v]) => (
           <div key={k} className="rounded-[12px] bg-surface-2 p-3 ring-1 ring-inset ring-line">
             <dt className="text-[12.5px] text-faint">{k}</dt>

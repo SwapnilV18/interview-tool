@@ -148,6 +148,9 @@ app.get('/api/mgpt/sessions', (c) => {
   return c.json({ sessions })
 })
 
+/* Java tests run on the home API server with Piston. The dev Worker has no Java sandbox. */
+app.post('/api/run/java', (c) => c.json({ error: 'Java runs on the home API server. Local dev has no Java runner.' }, 503))
+
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))

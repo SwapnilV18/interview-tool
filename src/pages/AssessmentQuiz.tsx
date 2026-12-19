@@ -17,19 +17,23 @@ import { formatClock, plural } from '../lib/format'
 import {
   answerAssessmentQuestion,
   assessmentQuestions,
+  questionMinutes,
   startAssessmentSession,
   submitAssessmentSession,
   useAssessmentSessions,
   useAssessmentSync,
 } from '../lib/assessments'
+import { runJavaQuestion } from '../lib/javaRun'
 import type { AssessmentSession } from '../lib/assessments'
 import { Link } from '../lib/router'
 import { runTests } from '../lib/runner'
 import type { RunResult } from '../lib/runner'
 import { useAssessments } from '../lib/store'
 import type { Assessment } from '../lib/store'
-import { getProblem } from '../data'
+import { getAnyProblem } from '../data'
 import type { Problem, Question } from '../data'
+
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 
 /** Candidate assessment: enter a name, answer each question in a text box before time runs out, then submit. */
 export function AssessmentQuiz({ id }: { id: string }) {
@@ -289,8 +293,9 @@ function Active({ a, questions, session, left }: { a: Assessment; questions: Que
 }
 
 function QuestionCard({ a, q, index, session }: { a: Assessment; q: Question; index: number; session: AssessmentSession }) {
-  const problem = q.problemId ? getProblem(q.problemId) : null
+  const problem = q.problemId ? getAnyProblem(q.problemId) : null
   const answer = session.answers[q.id] ?? ''
+  const minutes = questionMinutes(a, q)
   return (
     <Card as="li" className="p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -298,11 +303,14 @@ function QuestionCard({ a, q, index, session }: { a: Assessment; q: Question; in
         <Badge tone={difficultyTone[q.difficulty]}>{q.difficulty}</Badge>
         <Badge>{q.type}</Badge>
         <Badge>{q.skill}</Badge>
-        <Badge>{q.minutes} min</Badge>
+        <Badge>{minutes} min</Badge>
+        {q.languages.length > 0 && <Badge tone="info">{q.languages.join(', ')}</Badge>}
       </div>
       <h2 className="mt-3 text-[18px] leading-snug font-medium text-fg">{q.title}</h2>
       <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{q.summary}</p>
-      {problem ? (
+      {q.choices ? (
+        <ChoiceTask a={a} q={q} index={index} session={session} />
+      ) : problem ? (
         <ProblemTask a={a} q={q} index={index} problem={problem} session={session} />
       ) : (
         <>
@@ -326,17 +334,50 @@ function QuestionCard({ a, q, index, session }: { a: Assessment; q: Question; in
   )
 }
 
-/** A coding question: statement, examples, constraints, a code editor and the visible tests. */
+/** A multiple choice question: one of A-D. */
+function ChoiceTask({ a, q, index, session }: { a: Assessment; q: Question; index: number; session: AssessmentSession }) {
+  const given = session.answers[q.id] ?? ''
+  return (
+    <fieldset className="mt-4 grid gap-2">
+      <legend className="mb-1 text-[14px] font-medium text-fg">Choose one answer for question {index + 1}</legend>
+      {q.choices!.map((choice, i) => {
+        const on = given === String(i)
+        return (
+          <label
+            key={i}
+            className={cx(
+              'flex cursor-pointer items-start gap-3 rounded-[12px] px-3.5 py-3 text-[14.5px] ring-1 ring-inset transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-text',
+              on ? 'bg-brand/8 ring-brand/50' : 'bg-surface-2 ring-line hover:bg-black/4',
+            )}
+          >
+            <input type="radio" name={`q-${q.id}`} value={String(i)} checked={on} onChange={() => answerAssessmentQuestion(a.id, q.id, String(i))} className="sr-only" />
+            <span aria-hidden className={cx('mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-full ring-1 ring-inset', on ? 'ring-brand' : 'ring-black/30')}>
+              {on && <span className="size-2.5 rounded-full bg-brand" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="mr-2 font-medium text-muted">{LETTERS[i]}</span>
+              <span className="font-mono text-[13.5px] leading-relaxed break-words text-fg">{choice}</span>
+            </span>
+          </label>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+/** A coding question: statement, examples, constraints, a code editor and the tests. Java runs on the home server. */
 function ProblemTask({ a, q, index, problem, session }: { a: Assessment; q: Question; index: number; problem: Problem; session: AssessmentSession }) {
   const [run, setRun] = useState<RunResult | null>(null)
   const [running, setRunning] = useState(false)
   const code = session.answers[q.id] ?? problem.starter
+  const isJava = problem.lang === 'java'
   const visibleTests = problem.tests.filter((t) => !t.hidden)
 
   const runCode = async () => {
     if (running) return
     setRunning(true)
-    setRun(await runTests(code, problem.fn, visibleTests))
+    const result = isJava ? await runJavaQuestion(problem.id, code) : await runTests(code, problem.fn, visibleTests)
+    setRun(result)
     setRunning(false)
   }
 
@@ -363,8 +404,11 @@ function ProblemTask({ a, q, index, problem, session }: { a: Assessment; q: Ques
           <li key={c}>{c}</li>
         ))}
       </ul>
-      <div className="mt-5 flex items-center justify-between gap-3">
-        <p className="text-[14px] font-medium text-fg">Your code for question {index + 1}</p>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-[14px] font-medium text-fg">Your code for question {index + 1}</p>
+          <Badge tone="info">{isJava ? (problem.javaVersion ?? 'Java') : 'JavaScript'}</Badge>
+        </div>
         <Button size="sm" variant="secondary" onClick={() => void runCode()} loading={running} icon={<Play className="size-3.5" />}>
           Run tests
         </Button>
@@ -375,6 +419,11 @@ function ProblemTask({ a, q, index, problem, session }: { a: Assessment; q: Ques
         onChange={(v) => answerAssessmentQuestion(a.id, q.id, v)}
         className="mt-2 h-[360px] rounded-[12px]"
       />
+      <p className="mt-2 text-[12.5px] text-muted">
+        {isJava
+          ? `Runs in ${problem.javaVersion ?? 'Java'} on the home server. Keep the class name Solution and the method ${problem.fn}.`
+          : 'Runs in this browser.'}
+      </p>
       {(run || running) && (
         <div className="mt-3">
           <TestResults run={run} running={running} />
@@ -402,7 +451,9 @@ function Result({ a, questions, session }: { a: Assessment; questions: Question[
       <div className="mt-6 grid gap-4">
         <h2 className="text-[20px] font-medium">Your answers</h2>
         {questions.map((q, index) => {
-          const given = (session.answers[q.id] ?? '').trim()
+          const raw = (session.answers[q.id] ?? '').trim()
+          const chosen = q.choices && raw !== '' ? Number(raw) : -1
+          const given = q.choices ? (chosen >= 0 && q.choices[chosen] ? `${LETTERS[chosen]}. ${q.choices[chosen]}` : '') : raw
           return (
             <Card as="article" key={q.id} className="p-5">
               <div className="flex flex-wrap items-center gap-2">
@@ -410,6 +461,7 @@ function Result({ a, questions, session }: { a: Assessment; questions: Question[
                 <Badge tone={given ? 'brand' : 'amber'}>{given ? 'Answered' : 'Not answered'}</Badge>
                 <Badge>{q.type}</Badge>
                 <Badge>{q.skill}</Badge>
+                <Badge>{questionMinutes(a, q)} min</Badge>
               </div>
               <h3 className="mt-3 text-[16.5px] leading-snug font-medium text-fg">{q.title}</h3>
               <p className="mt-2 rounded-[12px] bg-surface-2 px-3.5 py-3 text-[14.5px] leading-relaxed whitespace-pre-wrap text-muted ring-1 ring-inset ring-line">{given || 'No answer given.'}</p>

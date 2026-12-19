@@ -1,0 +1,164 @@
+[
+  {
+    "id": "java-merge",
+    "title": "Merge booking windows",
+    "difficulty": "Easy",
+    "skill": "Arrays and sorting",
+    "minutes": 20,
+    "lang": "java",
+    "javaVersion": "Java 15",
+    "method": "mergeWindows",
+    "params": [{ "name": "windows", "type": "int[][]" }],
+    "returns": "int[][]",
+    "summary": "Collapse overlapping calendar bookings into the fewest windows.",
+    "statement": [
+      "A room-booking service stores each booking as a pair [start, end] in minutes since midnight. Bookings arrive in any order and some overlap.",
+      "Write mergeWindows(windows) that returns the merged list: overlapping or touching windows become one, and the result is sorted by start."
+    ],
+    "examples": [
+      { "input": "[[1,3],[2,6],[8,10],[15,18]]", "output": "[[1,6],[8,10],[15,18]]" },
+      { "input": "[[1,4],[4,5]]", "output": "[[1,5]]", "note": "Windows that touch are merged." }
+    ],
+    "constraints": ["0 <= windows.length <= 10^4", "start <= end for every window", "Do not mutate the input if you can help it"],
+    "starter": "import java.util.*;\n\nclass Solution {\n    /**\n     * Merge overlapping booking windows.\n     * @param windows pairs of [start, end]\n     * @return merged windows, sorted by start\n     */\n    static int[][] mergeWindows(int[][] windows) {\n        // Your code here\n        return windows;\n    }\n}\n",
+    "solution": "import java.util.*;\n\nclass Solution {\n    static int[][] mergeWindows(int[][] windows) {\n        int[][] sorted = windows.clone();\n        Arrays.sort(sorted, (a, b) -> Integer.compare(a[0], b[0]));\n        List<int[]> out = new ArrayList<>();\n        for (int[] w : sorted) {\n            if (!out.isEmpty() && w[0] <= out.get(out.size() - 1)[1]) {\n                int[] last = out.get(out.size() - 1);\n                last[1] = Math.max(last[1], w[1]);\n            } else {\n                out.add(new int[] { w[0], w[1] });\n            }\n        }\n        return out.toArray(new int[0][]);\n    }\n}\n",
+    "tests": [
+      { "id": "t1", "label": "Overlapping pairs", "args": [[[1, 3], [2, 6], [8, 10], [15, 18]]], "expected": [[1, 6], [8, 10], [15, 18]] },
+      { "id": "t2", "label": "Touching windows", "args": [[[1, 4], [4, 5]]], "expected": [[1, 5]] },
+      { "id": "t3", "label": "Empty input", "args": [[]], "expected": [] },
+      { "id": "t4", "label": "Unsorted input", "args": [[[5, 7], [1, 2]]], "expected": [[1, 2], [5, 7]] },
+      { "id": "t5", "label": "Window contains others", "args": [[[1, 10], [2, 3], [4, 5]]], "expected": [[1, 10]] }
+    ]
+  },
+  {
+    "id": "java-rate",
+    "title": "Sliding-window rate limiter",
+    "difficulty": "Medium",
+    "skill": "Queues and time windows",
+    "minutes": 30,
+    "lang": "java",
+    "javaVersion": "Java 15",
+    "method": "rateLimit",
+    "params": [
+      { "name": "timestamps", "type": "int[]" },
+      { "name": "limit", "type": "int" },
+      { "name": "windowMs", "type": "int" }
+    ],
+    "returns": "boolean[]",
+    "summary": "Decide which API requests to allow inside a rolling time window.",
+    "statement": [
+      "An API gateway allows at most limit requests in any rolling window of windowMs milliseconds. Requests that are refused do not count toward the limit.",
+      "Write rateLimit(timestamps, limit, windowMs). timestamps is sorted ascending; return an array of booleans saying whether each request is allowed. A request at time t counts the allowed requests in (t - windowMs, t]."
+    ],
+    "examples": [
+      { "input": "[0, 100, 200, 300], 3, 1000", "output": "[true, true, true, false]" },
+      { "input": "[0, 500, 1000, 1500], 2, 1000", "output": "[true, true, true, true]", "note": "At 1500 the request at 500 has left the window." }
+    ],
+    "constraints": ["0 <= timestamps.length <= 10^5", "1 <= limit <= 10^3", "Aim for O(n) overall"],
+    "starter": "import java.util.*;\n\nclass Solution {\n    /**\n     * @param timestamps sorted request times in ms\n     * @param limit max allowed requests per window\n     * @param windowMs window length in ms\n     * @return whether each request is allowed\n     */\n    static boolean[] rateLimit(int[] timestamps, int limit, int windowMs) {\n        // Your code here\n        boolean[] allowed = new boolean[timestamps.length];\n        Arrays.fill(allowed, true);\n        return allowed;\n    }\n}\n",
+    "solution": "import java.util.*;\n\nclass Solution {\n    static boolean[] rateLimit(int[] timestamps, int limit, int windowMs) {\n        boolean[] allowed = new boolean[timestamps.length];\n        int[] window = new int[timestamps.length];\n        int head = 0;\n        int size = 0;\n        for (int i = 0; i < timestamps.length; i++) {\n            int t = timestamps[i];\n            while (head < size && window[head] <= t - windowMs) head++;\n            if (size - head < limit) {\n                window[size++] = t;\n                allowed[i] = true;\n            }\n        }\n        return allowed;\n    }\n}\n",
+    "tests": [
+      { "id": "t1", "label": "Fills the window", "args": [[0, 100, 200, 300], 3, 1000], "expected": [true, true, true, false] },
+      { "id": "t2", "label": "Window slides", "args": [[0, 500, 1000, 1500], 2, 1000], "expected": [true, true, true, true] },
+      { "id": "t3", "label": "No requests", "args": [[], 5, 1000], "expected": [] },
+      { "id": "t4", "label": "Same timestamp", "args": [[10, 10, 10], 1, 50], "expected": [true, false, false] },
+      { "id": "t5", "label": "Refused requests do not count", "args": [[0, 1, 2, 1000, 1001], 2, 1000], "expected": [true, true, false, true, true] }
+    ]
+  },
+  {
+    "id": "java-words",
+    "title": "Most frequent words",
+    "difficulty": "Easy",
+    "skill": "Hash maps",
+    "minutes": 15,
+    "lang": "java",
+    "javaVersion": "Java 15",
+    "method": "topWords",
+    "params": [
+      { "name": "text", "type": "String" },
+      { "name": "k", "type": "int" }
+    ],
+    "returns": "String[]",
+    "summary": "Rank the words in a support ticket by how often they appear.",
+    "statement": [
+      "Support tickets are tagged by their most common words. Write topWords(text, k) that returns the k most frequent words.",
+      "Words are runs of letters, compared case-insensitively and returned in lower case. Break ties alphabetically."
+    ],
+    "examples": [
+      { "input": "\"the cat and the hat and the bat\", 2", "output": "[\"the\", \"and\"]" },
+      { "input": "\"Go go GO stop\", 1", "output": "[\"go\"]" }
+    ],
+    "constraints": ["0 <= text.length <= 10^5", "1 <= k <= 100", "Return fewer than k words if there are fewer"],
+    "starter": "import java.util.*;\n\nclass Solution {\n    /**\n     * @param text\n     * @param k\n     * @return the k most frequent words\n     */\n    static String[] topWords(String text, int k) {\n        // Your code here\n        return new String[0];\n    }\n}\n",
+    "solution": "import java.util.*;\n\nclass Solution {\n    static String[] topWords(String text, int k) {\n        Map<String, Integer> counts = new HashMap<>();\n        for (String word : text.toLowerCase().split(\"[^a-z]+\")) {\n            if (!word.isEmpty()) counts.merge(word, 1, Integer::sum);\n        }\n        List<String> words = new ArrayList<>(counts.keySet());\n        words.sort((a, b) -> {\n            int byCount = Integer.compare(counts.get(b), counts.get(a));\n            return byCount != 0 ? byCount : a.compareTo(b);\n        });\n        return words.subList(0, Math.min(k, words.size())).toArray(new String[0]);\n    }\n}\n",
+    "tests": [
+      { "id": "t1", "label": "Basic ranking", "args": ["the cat and the hat and the bat", 2], "expected": ["the", "and"] },
+      { "id": "t2", "label": "Ties sort alphabetically", "args": ["b a c a b a", 3], "expected": ["a", "b", "c"] },
+      { "id": "t3", "label": "Mixed case", "args": ["Go go GO stop", 1], "expected": ["go"] },
+      { "id": "t4", "label": "Punctuation", "args": ["Wait, wait... it's fine!", 2], "expected": ["wait", "fine"] },
+      { "id": "t5", "label": "Empty text", "args": ["", 3], "expected": [] }
+    ]
+  },
+  {
+    "id": "java-bug-max",
+    "title": "Find the bug: highest score",
+    "difficulty": "Easy",
+    "skill": "Debugging",
+    "minutes": 8,
+    "lang": "java",
+    "javaVersion": "Java 15",
+    "method": "highest",
+    "params": [{ "name": "scores", "type": "int[]" }],
+    "returns": "int",
+    "summary": "The loop has two bugs. Fix highest(scores) so every test passes.",
+    "statement": [
+      "highest(scores) must return the largest score in the array. Scores are zero or positive. For an empty array it must return -1.",
+      "The code compiles but throws an error on most inputs. Find the bugs, fix the method, then run the tests. Keep the class name Solution and the method signature."
+    ],
+    "examples": [
+      { "input": "[3, 9, 2]", "output": "9" },
+      { "input": "[]", "output": "-1" }
+    ],
+    "constraints": ["0 <= scores.length <= 10^4", "scores[i] >= 0"],
+    "starter": "import java.util.*;\n\nclass Solution {\n    /** Return the highest score, or -1 when the array is empty. */\n    static int highest(int[] scores) {\n        int best = 0;\n        for (int i = 0; i <= scores.length; i++) {\n            if (scores[i] > best) best = scores[i];\n        }\n        return best;\n    }\n}\n",
+    "solution": "import java.util.*;\n\nclass Solution {\n    static int highest(int[] scores) {\n        if (scores.length == 0) return -1;\n        int best = scores[0];\n        for (int i = 1; i < scores.length; i++) {\n            if (scores[i] > best) best = scores[i];\n        }\n        return best;\n    }\n}\n",
+    "tests": [
+      { "id": "t1", "label": "Three scores", "args": [[3, 9, 2]], "expected": 9 },
+      { "id": "t2", "label": "Empty array", "args": [[]], "expected": -1 },
+      { "id": "t3", "label": "One score", "args": [[7]], "expected": 7 },
+      { "id": "t4", "label": "Repeated highest", "args": [[4, 10, 6, 10]], "expected": 10 },
+      { "id": "t5", "label": "All zero", "args": [[0, 0]], "expected": 0 }
+    ]
+  },
+  {
+    "id": "java-bug-words",
+    "title": "Find the bug: count words",
+    "difficulty": "Easy",
+    "skill": "Debugging",
+    "minutes": 8,
+    "lang": "java",
+    "javaVersion": "Java 15",
+    "method": "countWords",
+    "params": [{ "name": "text", "type": "String" }],
+    "returns": "int",
+    "summary": "The word count is wrong on extra spaces. Fix countWords(text) so every test passes.",
+    "statement": [
+      "countWords(text) must count the words in text. Words are separated by one or more spaces. Leading and trailing spaces do not count. Return 0 for blank text.",
+      "The code runs but returns wrong counts. Find the bug, fix the method, then run the tests. Keep the class name Solution and the method signature."
+    ],
+    "examples": [
+      { "input": "\"  hello   world  \"", "output": "2" },
+      { "input": "\"   \"", "output": "0" }
+    ],
+    "constraints": ["0 <= text.length <= 10^4", "Only spaces separate words"],
+    "starter": "import java.util.*;\n\nclass Solution {\n    /** Count the words in text. Return 0 for blank text. */\n    static int countWords(String text) {\n        if (text.isEmpty()) return 0;\n        return text.split(\" \").length;\n    }\n}\n",
+    "solution": "import java.util.*;\n\nclass Solution {\n    static int countWords(String text) {\n        String t = text.trim();\n        if (t.isEmpty()) return 0;\n        return t.split(\"\\\\s+\").length;\n    }\n}\n",
+    "tests": [
+      { "id": "t1", "label": "One space", "args": ["hello world"], "expected": 2 },
+      { "id": "t2", "label": "Extra spaces", "args": ["  hello   world  "], "expected": 2 },
+      { "id": "t3", "label": "Empty text", "args": [""], "expected": 0 },
+      { "id": "t4", "label": "Only spaces", "args": ["   "], "expected": 0 },
+      { "id": "t5", "label": "Three words", "args": ["a  b c"], "expected": 3 }
+    ]
+  }
+]

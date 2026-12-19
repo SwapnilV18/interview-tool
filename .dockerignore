@@ -1,0 +1,9 @@
+# The API image builds with the repo root as context (see server/docker-compose.yml).
+.git
+.cloud-attachments
+.freebuff
+.wrangler
+dist
+node_modules
+server/node_modules
+*.log

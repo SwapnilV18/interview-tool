@@ -3,6 +3,7 @@
   and the developer leaderboard. Copy for the pages lives in content.ts.
   The Worker imports PROBLEM_IDS from here so both sides agree on what exists.
 */
+import javaProblemsJson from './shared/java-problems.json'
 
 export type Difficulty = 'Easy' | 'Medium' | 'Hard'
 
@@ -24,6 +25,14 @@ export type Problem = {
   solution: string
   tests: TestCase[]
   hints: string[]
+  /** Language of the code. 'js' (default) runs in the browser, 'java' runs on the API server. */
+  lang?: 'js' | 'java'
+  /** Java problems: the Java version that runs the code, for example 'Java 15'. */
+  javaVersion?: string
+  /** Java problems: the method in class Solution that the tests call. */
+  method?: string
+  params?: { name: string; type: string }[]
+  returns?: string
 }
 
 export const PROBLEMS: Problem[] = [
@@ -211,6 +220,14 @@ export const PROBLEM_IDS = PROBLEMS.map((p) => p.id)
 
 export const getProblem = (id: string | null | undefined) => PROBLEMS.find((p) => p.id === id) ?? PROBLEMS[0]
 
+/* Java challenges. The test cases live in shared/java-problems.json, because the home API
+   server runs the tests with Piston. */
+export const JAVA_PROBLEMS = (javaProblemsJson as unknown as Problem[]).map((p) => ({ ...p, fn: p.method ?? '', hints: [] as string[] }))
+
+/** A problem from either list (JavaScript in the browser, Java on the server). */
+export const getAnyProblem = (id: string | null | undefined) =>
+  PROBLEMS.find((p) => p.id === id) ?? JAVA_PROBLEMS.find((p) => p.id === id) ?? PROBLEMS[0]
+
 /* Question library. `problemId` marks the ones you can try in the demo. */
 export type QuestionType = 'Coding' | 'Debugging' | 'Code review' | 'System design' | 'AI-assisted' | 'Multiple choice'
 export type Question = {
@@ -226,19 +243,32 @@ export type Question = {
   problemId?: string
   /** Code, diff or snippet the candidate reads for this question (code review, debugging). */
   code?: string
+  /** Multiple choice questions: the choices, the index of the right one and why it is right. */
+  choices?: string[]
+  answer?: number
+  explanation?: string
+  /** Model answer for the admin answer key (code review, open questions). */
+  answerText?: string
 }
 
 export const QUESTION_TYPES: QuestionType[] = ['Coding', 'Debugging', 'Code review', 'System design', 'AI-assisted', 'Multiple choice']
 export const DIFFICULTIES: Difficulty[] = ['Easy', 'Medium', 'Hard']
 
 export const QUESTIONS: Question[] = [
-  { id: 'q-merge', title: 'Merge booking windows', type: 'Coding', skill: 'Arrays and sorting', difficulty: 'Easy', minutes: 25, languages: ['JavaScript', 'Python', 'Java', 'Go'], usedBy: 1840, summary: 'Merge overlapping intervals and explain the complexity.', problemId: 'merge-windows' },
-  { id: 'q-rate', title: 'Sliding-window rate limiter', type: 'Coding', skill: 'Queues and time windows', difficulty: 'Medium', minutes: 35, languages: ['JavaScript', 'Python', 'Go', 'Rust'], usedBy: 1312, summary: 'Allow or refuse requests inside a rolling window in linear time.', problemId: 'rate-limiter' },
-  { id: 'q-words', title: 'Most frequent words', type: 'Coding', skill: 'Hash maps', difficulty: 'Easy', minutes: 20, languages: ['JavaScript', 'Python', 'Ruby'], usedBy: 2210, summary: 'Count and rank words with deterministic tie-breaking.', problemId: 'top-words' },
+  { id: 'q-merge', title: 'Merge booking windows', type: 'Coding', skill: 'Arrays and sorting', difficulty: 'Easy', minutes: 20, languages: ['JavaScript'], usedBy: 1840, summary: 'Merge overlapping intervals and explain the complexity.', problemId: 'merge-windows' },
+  { id: 'q-rate', title: 'Sliding-window rate limiter', type: 'Coding', skill: 'Queues and time windows', difficulty: 'Medium', minutes: 30, languages: ['JavaScript'], usedBy: 1312, summary: 'Allow or refuse requests inside a rolling window in linear time.', problemId: 'rate-limiter' },
+  { id: 'q-words', title: 'Most frequent words', type: 'Coding', skill: 'Hash maps', difficulty: 'Easy', minutes: 15, languages: ['JavaScript'], usedBy: 2210, summary: 'Count and rank words with deterministic tie-breaking.', problemId: 'top-words' },
+  { id: 'q-java-merge', title: 'Merge booking windows (Java)', type: 'Coding', skill: 'Arrays and sorting', difficulty: 'Easy', minutes: 20, languages: ['Java 15'], usedBy: 320, summary: 'Merge overlapping intervals in Java. The code runs on the home server.', problemId: 'java-merge' },
+  { id: 'q-java-rate', title: 'Sliding-window rate limiter (Java)', type: 'Coding', skill: 'Queues and time windows', difficulty: 'Medium', minutes: 30, languages: ['Java 15'], usedBy: 260, summary: 'Allow or refuse requests inside a rolling window in linear time, in Java.', problemId: 'java-rate' },
+  { id: 'q-java-words', title: 'Most frequent words (Java)', type: 'Coding', skill: 'Hash maps', difficulty: 'Easy', minutes: 15, languages: ['Java 15'], usedBy: 410, summary: 'Count and rank words with deterministic tie-breaking, in Java.', problemId: 'java-words' },
+  { id: 'q-java-bug-max', title: 'Find the bug: highest score', type: 'Debugging', skill: 'Debugging', difficulty: 'Easy', minutes: 8, languages: ['Java 15'], usedBy: 180, summary: 'A short Java loop throws on most inputs. Fix it and run the tests.', problemId: 'java-bug-max' },
+  { id: 'q-java-bug-words', title: 'Find the bug: count words', type: 'Debugging', skill: 'Debugging', difficulty: 'Easy', minutes: 8, languages: ['Java 15'], usedBy: 150, summary: 'A short Java method counts words wrong when spaces repeat. Fix it and run the tests.', problemId: 'java-bug-words' },
   { id: 'q-cache', title: 'Fix the leaking LRU cache', type: 'Debugging', skill: 'Data structures', difficulty: 'Medium', minutes: 30, languages: ['TypeScript', 'Java'], usedBy: 964, summary: 'A cache passes its tests but grows without bound in production. Find out why.' },
   {
     id: 'q-pr', title: 'Review a payments pull request', type: 'Code review', skill: 'Code quality', difficulty: 'Medium', minutes: 25, languages: ['TypeScript'], usedBy: 731,
     summary: 'Leave review comments on a payments refund diff with two real bugs and a race.',
+    answerText:
+      '1) Race in refundPayment: it reads the refunds, then inserts a new row. Two requests at the same time can both pass the limit check and refund more than the captured amount. Lock the payment row in a transaction (SELECT ... FOR UPDATE) before you read the refunds.\n2) The gateway refund runs before the ledger entry. If ledger.record throws, the money has left the gateway, but the refund stays pending and the caller sees an error. A retry refunds again because there is no idempotency key. Send an idempotency key to the gateway, and write the ledger entry in the same transaction as the status change.\n3) refundAll reads the remaining amount, then calls refundPayment, which reads again. Two refundAll calls can over-refund. Count only settled and pending refunds, and do the read and insert under the same lock.',
     code: `diff --git a/src/payments/refund.ts b/src/payments/refund.ts
 index 3f1c2a1..b8e4d02 100644
 --- a/src/payments/refund.ts
@@ -320,7 +350,30 @@ index 3f1c2a1..b8e4d02 100644
   },
   { id: 'q-feed', title: 'Design a news feed', type: 'System design', skill: 'Distributed systems', difficulty: 'Hard', minutes: 45, languages: ['Any'], usedBy: 1105, summary: 'Fan-out on write or read, ranking, caching and a back-of-envelope estimate.' },
   { id: 'q-agent', title: 'Ship a CSV importer with an AI assistant', type: 'AI-assisted', skill: 'Working with AI', difficulty: 'Medium', minutes: 40, languages: ['TypeScript', 'Python'], usedBy: 688, summary: 'Use the built-in assistant to build and test an importer; we score the prompts and the review of its output.' },
-  { id: 'q-sql', title: 'Monthly active accounts in SQL', type: 'Coding', skill: 'SQL', difficulty: 'Easy', minutes: 20, languages: ['PostgreSQL', 'MySQL'], usedBy: 1520, summary: 'Window functions over an events table with late-arriving rows.' },
+  {
+    id: 'q-sql', title: 'Monthly active accounts in SQL', type: 'Multiple choice', skill: 'SQL', difficulty: 'Easy', minutes: 6, languages: ['PostgreSQL 15'], usedBy: 1520,
+    summary: 'Pick the query that lists each month with the number of distinct accounts that placed an order in it.',
+    choices: [
+      "SELECT date_trunc('month', ordered_at) AS month, COUNT(*) FROM orders GROUP BY month",
+      "SELECT date_trunc('month', ordered_at) AS month, COUNT(DISTINCT account_id) FROM orders GROUP BY month ORDER BY month",
+      "SELECT month, COUNT(account_id) FROM orders ORDER BY ordered_at",
+      "SELECT COUNT(DISTINCT account_id) FROM orders WHERE ordered_at = date_trunc('month', now())",
+    ],
+    answer: 1,
+    explanation: 'COUNT(DISTINCT account_id) counts each account once per month. GROUP BY month gives one row per month.',
+  },
+  {
+    id: 'q-sql-left', title: 'SQL: customers with no orders', type: 'Multiple choice', skill: 'SQL', difficulty: 'Easy', minutes: 6, languages: ['PostgreSQL 15'], usedBy: 1180,
+    summary: 'Pick the query that returns every customer who has never placed an order.',
+    choices: [
+      'SELECT c.id FROM customers c INNER JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL',
+      'SELECT c.id FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL',
+      'SELECT c.id FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.id IS NOT NULL',
+      'SELECT c.id FROM customers c RIGHT JOIN orders o ON o.customer_id = c.id',
+    ],
+    answer: 1,
+    explanation: 'A LEFT JOIN keeps every customer. WHERE o.id IS NULL keeps only the customers with no matching order.',
+  },
   { id: 'q-react', title: 'Accessible combobox in React', type: 'Coding', skill: 'Front end', difficulty: 'Hard', minutes: 50, languages: ['TypeScript'], usedBy: 590, summary: 'Build a searchable select with full keyboard support and ARIA roles.' },
   { id: 'q-flaky', title: 'Stabilise a flaky test suite', type: 'Debugging', skill: 'Testing', difficulty: 'Medium', minutes: 35, languages: ['JavaScript', 'Python'], usedBy: 642, summary: 'Three tests fail one run in ten. Find the shared state and the clock.' },
   { id: 'q-big-o', title: 'Complexity fundamentals', type: 'Multiple choice', skill: 'Algorithms', difficulty: 'Easy', minutes: 10, languages: ['Any'], usedBy: 2860, summary: 'Eight questions on time and space complexity with short code snippets.' },

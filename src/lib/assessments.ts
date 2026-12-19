@@ -101,6 +101,20 @@ export function assessmentQuestions(a: Assessment): Question[] {
   return a.questionIds.map((qid) => QUESTIONS.find((q) => q.id === qid)).filter((q): q is Question => !!q)
 }
 
+/** Minutes a question gets in this test. The library value applies when the admin did not set one. */
+export function questionMinutes(a: { minutesByQuestion?: Record<string, number> }, q: Question): number {
+  const m = a.minutesByQuestion?.[q.id]
+  return typeof m === 'number' && Number.isFinite(m) && m >= 1 ? Math.round(m) : q.minutes
+}
+
+/** Total minutes the questions of an assessment need. */
+export function neededMinutes(a: { minutesByQuestion?: Record<string, number>; questionIds: string[] }): number {
+  return a.questionIds.reduce((n, qid) => {
+    const q = QUESTIONS.find((x) => x.id === qid)
+    return n + (q ? questionMinutes(a, q) : 0)
+  }, 0)
+}
+
 /* Candidate session helpers. Each write replaces one map entry and notifies subscribers. */
 
 export function startAssessmentSession(id: string, candidateName: string) {

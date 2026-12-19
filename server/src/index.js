@@ -4,6 +4,7 @@ import { cors } from 'hono/cors'
 import pg from 'pg'
 
 import { RankError, questionRowId, questionsToCsv, rankQuestions } from './questions.js'
+import { JavaRunError, findJavaProblem, javaLimits, runJava } from './javaRun.js'
 
 /*
   API server for the Interview Tool, for the home Linux machine.
@@ -464,6 +465,42 @@ app.post('/api/subscribe', async (c) => {
     return serverError(c, err)
   }
   return c.json({ ok: true })
+})
+
+/* Java test runs for code tests. Candidate code runs in Piston, a sandbox in Docker on this machine. */
+
+const runHits = new Map()
+
+function overRunLimit(ip) {
+  const now = Date.now()
+  const list = (runHits.get(ip) || []).filter((t) => now - t < 60000)
+  if (list.length >= 30) {
+    runHits.set(ip, list)
+    return true
+  }
+  list.push(now)
+  runHits.set(ip, list)
+  if (runHits.size > 5000) runHits.clear()
+  return false
+}
+
+app.post('/api/run/java', async (c) => {
+  const ip = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || 'local'
+  if (overRunLimit(ip)) return c.json({ error: 'Too many test runs. Wait a minute and try again.' }, 429)
+  const input = await body(c)
+  if (!input) return c.json({ error: 'Send a JSON object.' }, 400)
+  const problem = findJavaProblem(str(input.questionId))
+  if (!problem) return c.json({ error: 'Unknown Java question.' }, 404)
+  const code = typeof input.code === 'string' ? input.code : ''
+  if (!code.trim()) return c.json({ error: 'Write some code before you run the tests.' }, 422)
+  if (code.length > javaLimits().maxCode) return c.json({ error: 'Code must be under 20,000 characters.' }, 422)
+  try {
+    const r = await runJava(problem, code)
+    return c.json({ ok: true, ...r })
+  } catch (err) {
+    if (err instanceof JavaRunError) return c.json({ error: err.message }, err.status)
+    return serverError(c, err)
+  }
 })
 
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))

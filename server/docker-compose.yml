@@ -20,12 +20,18 @@ services:
       retries: 12
 
   api:
-    build: .
+    build:
+      # The repo root is the build context so the image can also take
+      # src/shared/java-problems.json (the Java test cases).
+      context: ..
+      dockerfile: server/Dockerfile
     container_name: interview-tool-api
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      piston:
+        condition: service_started
     environment:
       PORT: 18080
       PGHOST: db
@@ -35,6 +41,9 @@ services:
       PGDATABASE: ${POSTGRES_DB:-interview_tool}
       ADMIN_KEY: ${ADMIN_KEY:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      # Java test runs go to the Piston sandbox container.
+      PISTON_URL: http://piston:2000
+      PISTON_JAVA_VERSION: ${PISTON_JAVA_VERSION:-15}
       # AI ranking for CSV imports without a Rank column. Any OpenAI-compatible endpoint works.
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_API_URL: ${LLM_API_URL:-}
@@ -42,6 +51,25 @@ services:
     ports:
       # Only the local machine can reach the API. Cloudflare Tunnel connects from here.
       - "127.0.0.1:${API_PORT:-18080}:18080"
+
+  # Java sandbox for code tests. Piston (open source) compiles and runs
+  # candidate Java code inside Isolate, with time and memory limits and no
+  # network. Only the API container reaches it; the host port is loopback only
+  # and only for setup and checks.
+  piston:
+    image: ghcr.io/engineer-man/piston
+    container_name: interview-tool-piston
+    restart: unless-stopped
+    privileged: true
+    tmpfs:
+      - /piston/jobs:exec
+    environment:
+      PISTON_RUN_TIMEOUT: 4000
+      PISTON_RUN_MEMORY_LIMIT: 268435456
+    volumes:
+      - piston-packages:/piston/packages
+    ports:
+      - "127.0.0.1:${PISTON_PORT:-19000}:2000"
 
   tunnel:
     image: cloudflare/cloudflared:latest
@@ -54,3 +82,4 @@ services:
 
 volumes:
   interview-tool-db:
+  piston-packages:

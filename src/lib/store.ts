@@ -40,6 +40,8 @@ export type Assessment = {
   questionIds: string[]
   invited: string[]
   createdAt: string
+  /** Minutes set by the admin for a question in this test. A question without an entry uses its library minutes. */
+  minutesByQuestion?: Record<string, number>
 }
 
 export type Draft = Omit<Assessment, 'id' | 'createdAt' | 'invited'>

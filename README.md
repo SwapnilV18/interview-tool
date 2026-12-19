@@ -18,8 +18,8 @@ bun run build      # dist/client (assets) + dist/coding_assessment/index.js (Wor
 | --- | --- |
 | `/` | Simple Interview Tool home with links to Admin, Assessments, Question library and Candidates |
 | `/admin` | Questionnaire admin: total time, number of questions, topics and subtopics (Java, Spring, Angular, React, Database, Kafka, AWS, Design patterns, Architecture), add topics and questions, import questions from a 7-column CSV, generated objective paper, answer key, and a share link for each saved paper |
-| `/assessments` | Assessment builder: name, role, time limit, assistant on/off, ordered questions; saved assessments with a candidate share link |
-| `/assessment/:id` | Candidate assessment: name, timer, a text box under each question, submit and answer review |
+| `/assessments` | Assessment builder: name, role, any time limit from 3 to 240 minutes, minutes per question, assistant on/off, ordered questions; saved tests with a candidate share link and a "Questions & answers" view for the admin |
+| `/assessment/:id` | Candidate code test: name, timer, then per question a code editor with Run tests (JavaScript in the browser, Java 15 on the home server), a multiple choice question, a code review diff, or a text box; submit and answer review |
 | `/quiz/:id` | Candidate questionnaire: name, timed objective questions, submit and own-answer review (no score shown to the candidate) |
 | `/library` | Question library: search and filters (type, difficulty, skill), preview drawer, add to the draft assessment |
 | `/reports` | Candidates: stage tabs, search, sort, your own attempts marked "You" |
@@ -33,7 +33,7 @@ bun run build      # dist/client (assets) + dist/coding_assessment/index.js (Wor
 - Challenges (statement, starter code, tests, hints), the question library, sample candidates and the leaderboard: `src/data.ts`.
 - Questionnaire topics and the objective question bank: `src/questionnaireData.ts`. Builder, live-session helpers and storage hooks: `src/lib/questionnaires.ts`. CSV import parser and row validation: `src/lib/questionCsv.ts`.
 - Form rules and scoring shared by the page and the Worker: `src/shared/validate.ts`.
-- The test runner: `src/lib/runner.ts`. Candidate code runs in a throwaway Web Worker in the browser with a 2.5 s limit; nothing executes on the server.
+- The test runner for JavaScript: `src/lib/runner.ts`. It runs in a throwaway Web Worker in the browser with a 2.5 s limit. Java questions run on the home server instead: `src/lib/javaRun.ts` calls `POST /api/run/java`, and `server/src/javaRun.js` wraps the code with a test harness and sends it to Piston (Java 15). The Java challenges and their test cases are in `src/shared/java-problems.json`.
 - The scripted assistant: `reply` in `src/components/AiPanel.tsx`. It answers from the problem's hints and refuses to write the solution.
 - App state (attempts, review decisions and notes, assessments, draft, demo session): `src/lib/store.ts`, saved in localStorage under `codetrial:`. "Reset demo data" in the workspace bar clears it, including custom topics, questionnaires and live rooms.
 - The questionnaire admin and the candidate quiz keep state in localStorage and mirror papers to the Worker (`/api/quiz/:id`). Saved papers are published when the Admin page loads or regains focus, so a candidate link opens in any browser or device that can reach the server. The candidate page polls the paper every 1.2 s and sends the local copy again if the server lost it. The Worker store is in memory: it resets when the Worker restarts. For a durable setup, store these maps in D1.
@@ -85,10 +85,17 @@ cd interview-tool/server
 ```
 
 The script creates `server/.env` with random passwords and ports
-(`POSTGRES_PORT=15432`, `API_PORT=18080`), starts the Postgres container
-(`./scripts/postgres.sh start` starts it alone), builds and starts the API
-container, and starts the Cloudflare Tunnel container when
+(`POSTGRES_PORT=15432`, `API_PORT=18080`, `PISTON_PORT=19000`), starts the
+Postgres container (`./scripts/postgres.sh start` starts it alone), builds and
+starts the API container, starts the Piston container and installs the Java 15
+package in it, and starts the Cloudflare Tunnel container when
 `CLOUDFLARE_TUNNEL_TOKEN` is set. It prints the values for the app.
+
+Piston is the Java sandbox for code tests. It needs a privileged Docker
+container and a Linux host with cgroup v2 (the default on current Ubuntu and
+Debian). It listens on 127.0.0.1 only. The API container reaches it as
+`http://piston:2000`; candidate browsers reach it only through
+`POST /api/run/java` on the API server, which allows 30 runs a minute per IP.
 
 Cloudflare Tunnel: in Zero Trust > Networks > Tunnels, create a Cloudflared
 tunnel, copy the token into `server/.env`, and add a public hostname with the
@@ -144,6 +151,24 @@ is tried one more time. API routes:
 | `GET /api/questions/export` | admin key | All database questions as an 8-column CSV with Rank |
 | `PUT /api/mgpt/sessions/:id` | candidate page | Saves one MGPT test session after each answer (live view) |
 | `GET /api/mgpt/sessions` | admin key | Up to 50 recent MGPT test sessions for the Admin live view |
+| `POST /api/run/java` | candidate page | Runs Java code for one Java question (`questionId`, `code`) in Piston and returns test results |
+
+### Java code tests
+
+Java questions run in Java 15, the Java package that Piston ships. Each Java
+question in `src/shared/java-problems.json` has the statement, the starter
+code (class `Solution`, one static method), the model solution and the test
+cases. The server builds one Java file from a test harness and the candidate
+code, and sends it to Piston with a 15 s compile limit, a 4 s run limit and a
+256 MB memory limit. Piston runs the job in Isolate, with no network, and
+returns compile errors and test results. The candidate sees the Java version
+on the question and in the editor header.
+
+To try Java in local dev (`bun run dev`), the dev Worker has no Java sandbox
+and answers 503. Put `VITE_API_URL` and `VITE_ADMIN_KEY` in
+`.env.development.local` to send local runs to the home API server instead.
+Python, Angular and React are not set up; the runner only runs Java today
+(JavaScript stays in the browser). Database questions are multiple choice.
 
 The MGPT live view in Admin shows each candidate's progress, current question,
 score and difficulty rank. The candidate page sends the session to the server
