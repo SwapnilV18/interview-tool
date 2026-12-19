@@ -315,7 +315,7 @@ function QuestionCard({ a, q, index, session }: { a: Assessment; q: Question; in
         <ProblemTask a={a} q={q} index={index} problem={problem} session={session} />
       ) : (
         <>
-          {q.code && <DiffView code={q.code} title={`Question ${index + 1}: ${q.title}`} className="mt-4" />}
+          {q.code && <DiffView code={q.code} title={`Question ${index + 1}: ${q.title}`} requirements={q.requirements} className="mt-4" />}
           <Textarea
             label={`Your answer for question ${index + 1}`}
             value={answer}
@@ -469,7 +469,7 @@ function Result({ a, questions, session }: { a: Assessment; questions: Question[
                   ))}
                 </div>
               ) : (
-                q.code && <DiffView code={q.code} title={`Question ${index + 1}: ${q.title}`} className="mt-4" />
+                q.code && <DiffView code={q.code} title={`Question ${index + 1}: ${q.title}`} requirements={q.requirements} className="mt-4" />
               )}
               {problem && raw !== '' && (
                 <>

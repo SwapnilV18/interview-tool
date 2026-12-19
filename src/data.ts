@@ -244,6 +244,8 @@ export type Question = {
   problemId?: string
   /** Code, diff or snippet the candidate reads for this question (code review, debugging). */
   code?: string
+  /** Code review questions: what the code must do. Shown above the diff. */
+  requirements?: string[]
   /** Multiple choice questions: the choices, the index of the right one and why it is right. */
   choices?: string[]
   answer?: number
@@ -264,14 +266,22 @@ export const QUESTIONS: Question[] = [
   { id: 'q-cache', title: 'Fix the leaking LRU cache', type: 'Debugging', skill: 'Data structures', difficulty: 'Medium', minutes: 30, languages: ['TypeScript', 'Java'], usedBy: 964, summary: 'A cache passes its tests but grows without bound in production. Find out why.' },
   {
     id: 'q-pr', title: 'Review a Java payments refund pull request', type: 'Code review', skill: 'Code quality', difficulty: 'Medium', minutes: 25, languages: ['Java 15'], usedBy: 731,
-    summary: 'Leave review comments on a Java refund service diff with two real bugs and a race.',
+    summary: 'Review a pull request that adds partial refunds and a full refund to a Java payments service. Check the code against the requirements and list the problems before it ships.',
+    requirements: [
+      'Only a payment with status CAPTURED can be refunded. Other payments throw ConflictException.',
+      'Refunds can be partial. The sum of all refunds for a payment must never be more than the captured amountCents. A refund over the limit throws ConflictException.',
+      'A refund starts as PENDING. The service calls gateway.refund to send the money back, then writes one ledger.record entry, then marks the refund SETTLED and returns it.',
+      'If gateway.refund throws GatewayException, the refund is marked FAILED and the caller gets PaymentGatewayException. A FAILED refund moved no money, so it must not count toward the refund limit.',
+      'refundAll(paymentId, reason) refunds the remaining amount in one refund. It returns an empty list when the payment is fully refunded.',
+      'Two requests for the same payment can run at the same time on different threads. Each captured cent must be refunded at most once, and each real refund must reach the gateway and the ledger exactly once. The gateway accepts an idempotency key with each refund call.',
+    ],
     answerText:
       '1) Race in refundPayment: it reads the refunds, then inserts a new row. Two requests at the same time can both pass the limit check and refund more than the captured amount. Lock the payment row in a transaction (SELECT ... FOR UPDATE) before you read the refunds.\n2) The gateway refund runs before the ledger entry. If ledger.record throws, the money has left the gateway, but the refund stays PENDING and the caller sees an error. A retry refunds again because there is no idempotency key. Send the refund id as an idempotency key to the gateway, and write the ledger entry in the same transaction as the status change.\n3) The limit check sums every refund, including FAILED ones, so one failed refund blocks new refunds. Count only PENDING and SETTLED refunds, and do the read and insert under the same lock. refundAll also reads the remaining amount, then calls refundPayment, which reads again. Two refundAll calls can over-refund.',
     code: `diff --git a/src/main/java/com/shop/payments/RefundService.java b/src/main/java/com/shop/payments/RefundService.java
-index 512c658..f7fe0dd 100644
+index 10cfeb7..47b1923 100644
 --- a/src/main/java/com/shop/payments/RefundService.java
 +++ b/src/main/java/com/shop/payments/RefundService.java
-@@ -1,5 +1,7 @@
+@@ -1,32 +1,61 @@
  package com.shop.payments;
  
 +import java.util.List;
@@ -279,8 +289,15 @@ index 512c658..f7fe0dd 100644
  public class RefundService {
    private final PaymentRepository payments;
    private final RefundRepository refunds;
-@@ -13,19 +15,46 @@ public class RefundService {
+   private final PaymentGateway gateway;
+   private final LedgerClient ledger;
+ 
+   public RefundService(PaymentRepository payments, RefundRepository refunds,
+       PaymentGateway gateway, LedgerClient ledger) {
+     this.payments = payments;
+     this.refunds = refunds;
      this.gateway = gateway;
+     this.ledger = ledger;
    }
  
 -  public Refund refundPayment(String paymentId, long amountCents) {

@@ -183,7 +183,7 @@ function Preview({ q }: { q: Question }) {
           {q.explanation && <p className="text-[13.5px] leading-relaxed text-muted">{q.explanation}</p>}
         </div>
       )}
-      {q.code && <DiffView code={q.code} title={q.title} />}
+      {q.code && <DiffView code={q.code} title={q.title} requirements={q.requirements} />}
       <dl className="grid grid-cols-2 gap-3 text-[14px]">
         {[
           ['Time limit', `${q.minutes} minutes`],

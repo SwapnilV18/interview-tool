@@ -42,13 +42,39 @@ function DiffLines({ lines }: { lines: DiffLine[] }) {
   )
 }
 
+/** What the code must do, for code review questions. Shown above the diff in every view. */
+function Requirements({ items }: { items: string[] }) {
+  return (
+    <div className="mb-3 rounded-[12px] bg-surface-2 p-4 ring-1 ring-inset ring-line">
+      <p className="text-[13.5px] font-medium text-fg">What the code must do</p>
+      <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-[14px] leading-relaxed text-muted marker:font-medium marker:text-faint">
+        {items.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
 /** A unified diff with line colors and two sizes: a tall inline box and a near full-screen reader. */
-export function DiffView({ code, title, className }: { code: string; title: string; className?: string }) {
+export function DiffView({
+  code,
+  title,
+  requirements,
+  className,
+}: {
+  code: string
+  title: string
+  requirements?: string[]
+  className?: string
+}) {
   const lines = useMemo(() => parseDiff(code), [code])
   const [big, setBig] = useState(false)
+  const hasReq = !!requirements && requirements.length > 0
   return (
-    <>
-      <div className={cx('overflow-hidden rounded-[12px] bg-surface-2 ring-1 ring-inset ring-line', className)}>
+    <div className={className}>
+      {hasReq && <Requirements items={requirements} />}
+      <div className="overflow-hidden rounded-[12px] bg-surface-2 ring-1 ring-inset ring-line">
         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5">
           <span className="text-[13px] font-medium text-fg">
             Code to review <span className="font-normal text-faint">({lines.length} lines)</span>
@@ -69,6 +95,7 @@ export function DiffView({ code, title, className }: { code: string; title: stri
         className="flex max-h-[94vh] max-w-7xl flex-col overflow-hidden"
       >
         <div className="flex min-h-0 flex-1 flex-col">
+          {hasReq && <Requirements items={requirements} />}
           <div className="scrollbar-thin min-h-0 flex-1 overflow-auto rounded-[12px] bg-surface-2 ring-1 ring-inset ring-line">
             <pre className="font-mono text-[13px] leading-6 sm:text-[14.5px] sm:leading-7">
               <DiffLines lines={lines} />
@@ -76,6 +103,6 @@ export function DiffView({ code, title, className }: { code: string; title: stri
           </div>
         </div>
       </Modal>
-    </>
+    </div>
   )
 }

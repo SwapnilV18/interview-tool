@@ -308,7 +308,7 @@ function AnswersModal({ a, onClose }: { a: Assessment; onClose: () => void }) {
               </div>
               <h3 className="mt-3 text-[16.5px] leading-snug font-medium text-fg">{q.title}</h3>
               <p className="mt-1 text-[14px] leading-relaxed text-muted">{p ? p.statement.join(' ') : q.summary}</p>
-              {q.code && <DiffView code={q.code} title={q.title} className="mt-3" />}
+              {q.code && <DiffView code={q.code} title={q.title} requirements={q.requirements} className="mt-3" />}
               {q.choices ? (
                 <div className="mt-3 grid gap-1.5">
                   <p className="text-[13px] font-medium text-brand-text">Answer key</p>
