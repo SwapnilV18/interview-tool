@@ -430,7 +430,7 @@ function ProblemTask({ a, q, index, problem, session }: { a: Assessment; q: Ques
 }
 
 function Result({ a, questions, session }: { a: Assessment; questions: Question[]; session: AssessmentSession }) {
-  const used = Math.max(0, Math.round(((session.submittedAt ?? Date.now()) - session.startedAt) / 1000))
+  const used = Math.min(a.minutes * 60, Math.max(0, Math.round(((session.submittedAt ?? Date.now()) - session.startedAt) / 1000)))
   const answered = questions.filter((q) => (session.answers[q.id] ?? '').trim() !== '').length
   const unanswered = questions.length - answered
 
@@ -450,6 +450,7 @@ function Result({ a, questions, session }: { a: Assessment; questions: Question[
           const raw = (session.answers[q.id] ?? '').trim()
           const chosen = q.choices && raw !== '' ? Number(raw) : -1
           const given = q.choices ? (chosen >= 0 && q.choices[chosen] ? `${LETTERS[chosen]}. ${q.choices[chosen]}` : '') : raw
+          const problem = q.problemId ? getAnyProblem(q.problemId) : null
           return (
             <Card as="article" key={q.id} className="p-5">
               <div className="flex flex-wrap items-center gap-2">
@@ -460,7 +461,24 @@ function Result({ a, questions, session }: { a: Assessment; questions: Question[
                 <Badge>{questionMinutes(a, q)} min</Badge>
               </div>
               <h3 className="mt-3 text-[16.5px] leading-snug font-medium text-fg">{q.title}</h3>
-              <p className="mt-2 rounded-[12px] bg-surface-2 px-3.5 py-3 text-[14.5px] leading-relaxed whitespace-pre-wrap text-muted ring-1 ring-inset ring-line">{given || 'No answer given.'}</p>
+              {q.summary && <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{q.summary}</p>}
+              {problem ? (
+                <div className="mt-4 grid gap-3 text-[14.5px] leading-relaxed text-muted">
+                  {problem.statement.map((p) => (
+                    <p key={p}>{p}</p>
+                  ))}
+                </div>
+              ) : (
+                q.code && <DiffView code={q.code} title={`Question ${index + 1}: ${q.title}`} className="mt-4" />
+              )}
+              {problem && raw !== '' && (
+                <>
+                  <p className="mt-4 text-[13.5px] font-medium text-fg">Your code</p>
+                  <pre className="scrollbar-thin mt-1.5 max-h-[420px] overflow-auto rounded-[12px] bg-surface-2 p-3.5 font-mono text-[12.5px] leading-5 whitespace-pre ring-1 ring-inset ring-line"><code>{raw}</code></pre>
+                </>
+              )}
+              <p className="mt-4 text-[13.5px] font-medium text-fg">Your answer</p>
+              <p className="mt-1.5 rounded-[12px] bg-surface-2 px-3.5 py-3 text-[14.5px] leading-relaxed whitespace-pre-wrap text-muted ring-1 ring-inset ring-line">{given || 'No answer given.'}</p>
             </Card>
           )
         })}
