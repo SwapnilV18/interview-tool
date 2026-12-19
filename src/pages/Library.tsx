@@ -6,6 +6,7 @@ import { Badge, difficultyTone } from '../components/Badge'
 import { Button, ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
 import { Container } from '../components/Container'
+import { DiffView } from '../components/DiffView'
 import { Drawer } from '../components/Drawer'
 import { MiniSelect } from '../components/Field'
 import { EmptyState } from '../components/Misc'
@@ -127,6 +128,7 @@ export function Library() {
         open={!!open}
         onClose={() => setOpen(null)}
         title={open?.title ?? ''}
+        className={open?.code ? 'sm:max-w-4xl' : undefined}
         footer={
           open && (
             <div className="flex flex-wrap gap-2">
@@ -181,9 +183,7 @@ function Preview({ q }: { q: Question }) {
           {q.explanation && <p className="text-[13.5px] leading-relaxed text-muted">{q.explanation}</p>}
         </div>
       )}
-      {q.code && (
-        <pre className="scrollbar-thin max-h-[320px] overflow-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[12px] leading-5 text-fg ring-1 ring-inset ring-line">{q.code}</pre>
-      )}
+      {q.code && <DiffView code={q.code} title={q.title} />}
       <dl className="grid grid-cols-2 gap-3 text-[14px]">
         {[
           ['Time limit', `${q.minutes} minutes`],

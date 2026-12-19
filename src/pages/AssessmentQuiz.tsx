@@ -10,6 +10,7 @@ import { Container } from '../components/Container'
 import { Input, Textarea } from '../components/Field'
 import { LogoMark } from '../components/Logo'
 import { Modal } from '../components/Modal'
+import { DiffView } from '../components/DiffView'
 import { TestResults } from '../components/TestResults'
 import { useToast } from '../components/Toast'
 import { cx } from '../lib/cx'
@@ -314,12 +315,7 @@ function QuestionCard({ a, q, index, session }: { a: Assessment; q: Question; in
         <ProblemTask a={a} q={q} index={index} problem={problem} session={session} />
       ) : (
         <>
-          {q.code && (
-            <div className="mt-4">
-              <p className="mb-1.5 text-[14px] font-medium text-fg">Code to review</p>
-              <pre className="scrollbar-thin max-h-[420px] overflow-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[12.5px] leading-5 text-fg ring-1 ring-inset ring-line">{q.code}</pre>
-            </div>
-          )}
+          {q.code && <DiffView code={q.code} title={`Question ${index + 1}: ${q.title}`} className="mt-4" />}
           <Textarea
             label={`Your answer for question ${index + 1}`}
             value={answer}

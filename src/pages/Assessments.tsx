@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { ArrowDown, ArrowUp, ClipboardList, Clock, Copy, ExternalLink, Eye, Plus, Sparkles, Trash2, X } from 'lucide-react'
 
 import { Badge, difficultyTone } from '../components/Badge'
+import { DiffView } from '../components/DiffView'
 import { Button, ButtonLink, IconButton } from '../components/Button'
 import { Card, CardHeader } from '../components/Card'
 import { Container } from '../components/Container'
@@ -307,9 +308,7 @@ function AnswersModal({ a, onClose }: { a: Assessment; onClose: () => void }) {
               </div>
               <h3 className="mt-3 text-[16.5px] leading-snug font-medium text-fg">{q.title}</h3>
               <p className="mt-1 text-[14px] leading-relaxed text-muted">{p ? p.statement.join(' ') : q.summary}</p>
-              {q.code && (
-                <pre className="scrollbar-thin mt-3 max-h-[320px] overflow-auto rounded-[12px] bg-white p-3 font-mono text-[12px] leading-5 text-fg ring-1 ring-inset ring-line">{q.code}</pre>
-              )}
+              {q.code && <DiffView code={q.code} title={q.title} className="mt-3" />}
               {q.choices ? (
                 <div className="mt-3 grid gap-1.5">
                   <p className="text-[13px] font-medium text-brand-text">Answer key</p>
