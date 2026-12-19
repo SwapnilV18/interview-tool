@@ -37,7 +37,7 @@ bun run build      # dist/client (assets) + dist/coding_assessment/index.js (Wor
 - The scripted assistant: `reply` in `src/components/AiPanel.tsx`. It answers from the problem's hints and refuses to write the solution.
 - App state (attempts, review decisions and notes, assessments, draft, demo session): `src/lib/store.ts`, saved in localStorage under `codetrial:`. "Reset demo data" in the workspace bar clears it, including custom topics, questionnaires and live rooms.
 - The questionnaire admin and the candidate quiz keep state in localStorage and mirror papers to the Worker (`/api/quiz/:id`). Saved papers are published when the Admin page loads or regains focus, so a candidate link opens in any browser or device that can reach the server. The candidate page polls the paper every 1.2 s and sends the local copy again if the server lost it. The Worker store is in memory: it resets when the Worker restarts. For a durable setup, store these maps in D1.
-- Assessments work the same way: the Assessments page publishes saved assessments to the Worker (`/api/assessments/:id`) and each saved assessment has a candidate link to `/assessment/:id`. Candidate answers for both questionnaires and assessments stay in the candidate's browser under `codetrial:` (`quiz-sessions`, `assessment-sessions`).
+- Assessments work the same way: the Assessments page publishes saved assessments to the server (`/api/assessments/:id`), and on load and focus it reads `GET /api/assessments` to bring in assessments saved in another browser or device. Each saved assessment has a candidate link to `/assessment/:id`. Candidate answers for both questionnaires and assessments stay in the candidate's browser under `codetrial:` (`quiz-sessions`, `assessment-sessions`).
 - Tokens (colours, radii, shadows, motion, syntax colours): `src/styles.css`. Components: `src/components/`. Landing sections: `src/sections/`. Pages: `src/pages/`.
 
 ## Worker routes
@@ -57,6 +57,7 @@ All in `src/worker/index.ts`. Each validates its input and answers JSON. Shared 
 | `GET /api/quiz/:id` | | 200 `{ questionnaire }`, 404 if unknown |
 | `DELETE /api/quiz/:id` | | 200; removes the shared paper |
 | `PUT /api/assessments/:id` | the assessment object | 200 `{ ok: true }`, 400 for a bad id or body |
+| `GET /api/assessments` | admin key | 200 `{ assessments }`; every shared assessment (home API server) |
 | `GET /api/assessments/:id` | | 200 `{ assessment }`, 404 if unknown |
 | `DELETE /api/assessments/:id` | | 200; removes the shared assessment |
 | anything else under `/api/` | | 404 JSON |

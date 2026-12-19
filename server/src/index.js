@@ -188,6 +188,16 @@ app.delete('/api/quiz/:id', requireAdmin, async (c) => {
   }
 })
 
+/* Admin: every shared assessment, so the Code tests page shows them in every browser and device. */
+app.get('/api/assessments', requireAdmin, async (c) => {
+  try {
+    const r = await pool.query('select data from shared_documents where kind = $1 order by updated_at desc', ['assessment'])
+    return c.json({ assessments: r.rows.map((row) => row.data) })
+  } catch (err) {
+    return serverError(c, err)
+  }
+})
+
 app.get('/api/assessments/:id', async (c) => {
   const key = sharedId(c.req.param('id'))
   if (!key) return c.json({ error: 'Assessment not found.' }, 404)

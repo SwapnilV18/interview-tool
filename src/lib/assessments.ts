@@ -96,6 +96,22 @@ export function useAssessmentSync(id: string) {
   return checked
 }
 
+/** Copies assessments saved by the admin in another browser or device into this browser. */
+export async function syncAssessmentsFromServer() {
+  try {
+    const res = await fetch(apiUrl('/api/assessments'), { headers: apiHeaders(false) })
+    if (!res.ok) return
+    const data = (await res.json()) as { assessments?: Assessment[] }
+    if (!Array.isArray(data.assessments)) return
+    const list = readStore<Assessment[]>('assessments', [])
+    const known = new Set(list.map((x) => x.id))
+    const added = data.assessments.filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string' && Array.isArray(a.questionIds) && !known.has(a.id))
+    if (added.length) writeStore('assessments', [...added, ...list])
+  } catch {
+    /* Offline: keep the local list. */
+  }
+}
+
 /** The library questions of an assessment, in order. Unknown ids are skipped. */
 export function assessmentQuestions(a: Assessment): Question[] {
   return a.questionIds.map((qid) => QUESTIONS.find((q) => q.id === qid)).filter((q): q is Question => !!q)

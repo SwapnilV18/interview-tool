@@ -13,7 +13,7 @@ import { EmptyState } from '../components/Misc'
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { ROLES } from '../data'
-import { assessmentQuestions, deleteAssessment, neededMinutes, publishAssessments, questionMinutes } from '../lib/assessments'
+import { assessmentQuestions, deleteAssessment, neededMinutes, publishAssessments, questionMinutes, syncAssessmentsFromServer } from '../lib/assessments'
 import { formatDate, plural } from '../lib/format'
 import { absoluteUrl } from '../lib/router'
 import { EMPTY_DRAFT, questionById, useAssessments, useDraft } from '../lib/store'
@@ -34,7 +34,11 @@ export function Assessments() {
   // Also send them again when the tab regains focus, in case the server restarted.
   useEffect(() => {
     publishAssessments(saved)
-    const onFocus = () => publishAssessments(saved)
+    void syncAssessmentsFromServer()
+    const onFocus = () => {
+      publishAssessments(saved)
+      void syncAssessmentsFromServer()
+    }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [saved])
