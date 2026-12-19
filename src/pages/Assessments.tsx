@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowDown, ArrowUp, ClipboardList, Clock, Copy, ExternalLink, Eye, Plus, Sparkles, Trash2, X } from 'lucide-react'
 
+import { AnswerKey } from '../components/AnswerKey'
 import { Badge, difficultyTone } from '../components/Badge'
 import { DiffView } from '../components/DiffView'
 import { Button, ButtonLink, IconButton } from '../components/Button'
@@ -13,16 +14,12 @@ import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { ROLES } from '../data'
 import { assessmentQuestions, deleteAssessment, neededMinutes, publishAssessments, questionMinutes } from '../lib/assessments'
-import { cx } from '../lib/cx'
 import { formatDate, plural } from '../lib/format'
 import { absoluteUrl } from '../lib/router'
 import { EMPTY_DRAFT, questionById, useAssessments, useDraft } from '../lib/store'
 import type { Assessment } from '../lib/store'
 import type { Errors } from '../shared/validate'
 import { getAnyProblem } from '../data'
-import type { Problem } from '../data'
-
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 
 /** The assessment builder (questions come from the library) and the saved assessments with share links. */
 export function Assessments() {
@@ -280,8 +277,6 @@ export function Assessments() {
   )
 }
 
-const javaLabel = (p: Problem) => (p.lang === 'java' ? (p.javaVersion ?? 'Java') : 'JavaScript')
-
 /** Admin-only view of a saved code test: each question, the right answer and the model solution. */
 function AnswersModal({ a, onClose }: { a: Assessment; onClose: () => void }) {
   const questions = assessmentQuestions(a)
@@ -309,43 +304,7 @@ function AnswersModal({ a, onClose }: { a: Assessment; onClose: () => void }) {
               <h3 className="mt-3 text-[16.5px] leading-snug font-medium text-fg">{q.title}</h3>
               <p className="mt-1 text-[14px] leading-relaxed text-muted">{p ? p.statement.join(' ') : q.summary}</p>
               {q.code && <DiffView code={q.code} title={q.title} requirements={q.requirements} className="mt-3" />}
-              {q.choices ? (
-                <div className="mt-3 grid gap-1.5">
-                  <p className="text-[13px] font-medium text-brand-text">Answer key</p>
-                  <ol className="grid gap-1.5">
-                    {q.choices.map((choice, i) => (
-                      <li
-                        key={i}
-                        className={cx(
-                          'rounded-[10px] px-3 py-2 font-mono text-[12.5px] leading-5 ring-1 ring-inset',
-                          i === q.answer ? 'bg-brand/8 text-fg ring-brand/40' : 'bg-white text-muted ring-line',
-                        )}
-                      >
-                        <span className="mr-2 font-sans font-medium">{LETTERS[i]}</span>
-                        {choice}
-                        {i === q.answer && <span className="ml-2 font-sans text-[12px] font-medium text-brand-text">Right answer</span>}
-                      </li>
-                    ))}
-                  </ol>
-                  {q.explanation && <p className="mt-1 text-[13.5px] leading-relaxed text-muted">{q.explanation}</p>}
-                </div>
-              ) : p ? (
-                <div className="mt-3 grid gap-2">
-                  <p className="text-[13px] font-medium text-brand-text">Answer key: model solution ({javaLabel(p)})</p>
-                  <pre className="scrollbar-thin max-h-[360px] overflow-auto rounded-[12px] bg-white p-3 font-mono text-[12px] leading-5 text-fg ring-1 ring-inset ring-line">{p.solution}</pre>
-                  <p className="text-[13px] text-muted">
-                    {plural(p.tests.length, 'test')} in the harness.{' '}
-                    {p.lang === 'java' ? 'The candidate sees every test.' : `The candidate sees ${p.tests.filter((t) => !t.hidden).length} of them; the hidden tests stay in the browser.`}
-                  </p>
-                </div>
-              ) : q.answerText ? (
-                <div className="mt-3 grid gap-2">
-                  <p className="text-[13px] font-medium text-brand-text">Answer key</p>
-                  <p className="rounded-[12px] bg-white px-3.5 py-3 text-[14px] leading-relaxed whitespace-pre-wrap text-muted ring-1 ring-inset ring-line">{q.answerText}</p>
-                </div>
-              ) : (
-                <p className="mt-3 text-[13.5px] text-muted">Open answer. There is no single answer key for this question.</p>
-              )}
+              <AnswerKey q={q} className="mt-3" />
             </li>
           )
         })}

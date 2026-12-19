@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { ArrowRight, Check, Clock, Code2, Plus, Search, SearchX, Users } from 'lucide-react'
 
+import { AnswerKey } from '../components/AnswerKey'
 import { Badge, difficultyTone } from '../components/Badge'
 import { Button, ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
@@ -13,7 +14,6 @@ import { EmptyState } from '../components/Misc'
 import { useToast } from '../components/Toast'
 import { DIFFICULTIES, getAnyProblem, PROBLEMS, QUESTION_TYPES, QUESTIONS } from '../data'
 import type { Question } from '../data'
-import { cx } from '../lib/cx'
 import { useStored } from '../lib/storage'
 import { useDraft } from '../lib/store'
 
@@ -150,8 +150,6 @@ export function Library() {
   )
 }
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
-
 function Preview({ q }: { q: Question }) {
   const p = q.problemId ? getAnyProblem(q.problemId) : null
   return (
@@ -162,28 +160,14 @@ function Preview({ q }: { q: Question }) {
         <Badge>{q.skill}</Badge>
       </div>
       <p className="text-[15.5px] leading-relaxed text-muted">{p ? p.statement.join(' ') : q.summary}</p>
-      {q.choices && (
-        <div className="grid gap-2">
-          <p className="text-[13px] font-medium text-brand-text">Answer key</p>
-          <ol className="grid gap-1.5">
-            {q.choices.map((choice, i) => (
-              <li
-                key={i}
-                className={cx(
-                  'rounded-[10px] px-3 py-2 font-mono text-[12px] leading-5 ring-1 ring-inset',
-                  i === q.answer ? 'bg-brand/8 text-fg ring-brand/40' : 'bg-surface-2 text-muted ring-line',
-                )}
-              >
-                <span className="mr-2 font-sans font-medium">{LETTERS[i]}</span>
-                {choice}
-                {i === q.answer && <span className="ml-2 font-sans text-[12px] font-medium text-brand-text">Right answer</span>}
-              </li>
-            ))}
-          </ol>
-          {q.explanation && <p className="text-[13.5px] leading-relaxed text-muted">{q.explanation}</p>}
-        </div>
-      )}
       {q.code && <DiffView code={q.code} title={q.title} requirements={q.requirements} />}
+      {p && (
+        <>
+          <p className="text-[13px] font-medium text-fg">Starter code ({p.lang === 'java' ? (p.javaVersion ?? 'Java') : 'JavaScript'})</p>
+          <pre className="scrollbar-thin overflow-x-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[12.5px] leading-5 text-fg ring-1 ring-inset ring-line">{p.starter}</pre>
+        </>
+      )}
+      <AnswerKey q={q} />
       <dl className="grid grid-cols-2 gap-3 text-[14px]">
         {[
           ['Time limit', `${q.minutes} minutes`],
@@ -197,9 +181,6 @@ function Preview({ q }: { q: Question }) {
           </div>
         ))}
       </dl>
-      {p && (
-        <pre className="scrollbar-thin overflow-x-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[12.5px] leading-5 text-fg ring-1 ring-inset ring-line">{p.starter}</pre>
-      )}
     </div>
   )
 }

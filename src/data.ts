@@ -263,7 +263,10 @@ export const QUESTIONS: Question[] = [
   { id: 'q-java-words', title: 'Most frequent words (Java)', type: 'Coding', skill: 'Hash maps', difficulty: 'Easy', minutes: 15, languages: ['Java 15'], usedBy: 410, summary: 'Count and rank words with deterministic tie-breaking, in Java.', problemId: 'java-words' },
   { id: 'q-java-bug-max', title: 'Find the bug: highest score', type: 'Debugging', skill: 'Debugging', difficulty: 'Easy', minutes: 8, languages: ['Java 15'], usedBy: 180, summary: 'A short Java loop throws on most inputs. Fix it and run the tests.', problemId: 'java-bug-max' },
   { id: 'q-java-bug-words', title: 'Find the bug: count words', type: 'Debugging', skill: 'Debugging', difficulty: 'Easy', minutes: 8, languages: ['Java 15'], usedBy: 150, summary: 'A short Java method counts words wrong when spaces repeat. Fix it and run the tests.', problemId: 'java-bug-words' },
-  { id: 'q-cache', title: 'Fix the leaking LRU cache', type: 'Debugging', skill: 'Data structures', difficulty: 'Medium', minutes: 30, languages: ['TypeScript', 'Java'], usedBy: 964, summary: 'A cache passes its tests but grows without bound in production. Find out why.' },
+  { id: 'q-cache', title: 'Fix the leaking LRU cache', type: 'Debugging', skill: 'Data structures', difficulty: 'Medium', minutes: 30, languages: ['TypeScript', 'Java'], usedBy: 964, summary: 'A cache passes its tests but grows without bound in production. Find out why.',
+    answerText:
+      "The cache has no limit: nothing removes an entry when it is full, so the map grows on every put. The tests pass because they stay under the limit.\nFix: keep a limit and evict on every put. In Java, use a LinkedHashMap with accessOrder = true and override removeEldestEntry to return size() > limit, guarded by a lock. In TypeScript, use a Map plus a doubly linked list, or delete and re-insert the key on every get so the first key is the least recently used.\nAlso check that remove() deletes the entry, that the cache is not a module global kept for every request, and that no listener or timer holds the keys.\nAdd a test that puts limit + 1 entries and checks that the oldest one is gone and the size stays at limit.",
+  },
   {
     id: 'q-pr', title: 'Review a Java payments refund pull request', type: 'Code review', skill: 'Code quality', difficulty: 'Medium', minutes: 25, languages: ['Java 15'], usedBy: 731,
     summary: 'Review a pull request that adds partial refunds and a full refund to a Java payments service. Check the code against the requirements and list the problems before it ships.',
@@ -349,8 +352,14 @@ index 10cfeb7..47b1923 100644
  }
 `,
   },
-  { id: 'q-feed', title: 'Design a news feed', type: 'System design', skill: 'Distributed systems', difficulty: 'Hard', minutes: 45, languages: ['Any'], usedBy: 1105, summary: 'Fan-out on write or read, ranking, caching and a back-of-envelope estimate.' },
-  { id: 'q-agent', title: 'Ship a CSV importer with an AI assistant', type: 'AI-assisted', skill: 'Working with AI', difficulty: 'Medium', minutes: 40, languages: ['TypeScript', 'Python'], usedBy: 688, summary: 'Use the built-in assistant to build and test an importer; we score the prompts and the review of its output.' },
+  { id: 'q-feed', title: 'Design a news feed', type: 'System design', skill: 'Distributed systems', difficulty: 'Hard', minutes: 45, languages: ['Any'], usedBy: 1105, summary: 'Fan-out on write or read, ranking, caching and a back-of-envelope estimate.',
+    answerText:
+      "A strong answer covers these points:\n1) Read path: load the precomputed feed of the user plus the newest posts, and cache hot timelines in Redis with a short TTL.\n2) Write path: fan-out on write (push the post id into each follower's timeline) works for most users. For authors with millions of followers, pull the posts at read time and merge them (hybrid fan-out).\n3) Ranking: score posts by who you follow, affinity, recency and engagement. Keep the candidate set small, then rank it.\n4) Estimate: 10M users, 200 follows each, 2 posts per user and day, 500 reads per user and day gives about 200M timeline writes and 5B reads per day. This needs sharding and caching.\n5) Trade-offs: eventual consistency, ordering, deleted posts (filter them on read) and cursor pagination.",
+  },
+  { id: 'q-agent', title: 'Ship a CSV importer with an AI assistant', type: 'AI-assisted', skill: 'Working with AI', difficulty: 'Medium', minutes: 40, languages: ['TypeScript', 'Python'], usedBy: 688, summary: 'Use the built-in assistant to build and test an importer; we score the prompts and the review of its output.',
+    answerText:
+      "A strong answer covers these points:\n1) Prompts: state the CSV rules exactly (quoted fields, commas inside quotes, escaped quotes \"\", newlines inside quotes). Ask for a plan and tests before code, then ask for code in small steps.\n2) Tests: write your own cases for quoted commas, escaped quotes, CRLF, empty lines, header mismatch, wrong column count, a large file, BOM and wrong encoding. Run them. Do not trust the AI code.\n3) Review: check that the parser handles quotes and newlines (split(',') fails), that a bad row gives a clear error, that the file is streamed and not loaded fully in memory, and that inserts are parameterised (no SQL injection).\n4) Report: say which AI parts you kept, changed or rejected, and why.",
+  },
   {
     id: 'q-sql', title: 'Monthly active accounts in SQL', type: 'Multiple choice', skill: 'SQL', difficulty: 'Easy', minutes: 6, languages: ['PostgreSQL 15'], usedBy: 1520,
     summary: 'Pick the query that lists each month with the number of distinct accounts that placed an order in it.',
@@ -375,14 +384,49 @@ index 10cfeb7..47b1923 100644
     answer: 1,
     explanation: 'A LEFT JOIN keeps every customer. WHERE o.id IS NULL keeps only the customers with no matching order.',
   },
-  { id: 'q-react', title: 'Accessible combobox in React', type: 'Coding', skill: 'Front end', difficulty: 'Hard', minutes: 50, languages: ['TypeScript'], usedBy: 590, summary: 'Build a searchable select with full keyboard support and ARIA roles.' },
-  { id: 'q-flaky', title: 'Stabilise a flaky test suite', type: 'Debugging', skill: 'Testing', difficulty: 'Medium', minutes: 35, languages: ['JavaScript', 'Python'], usedBy: 642, summary: 'Three tests fail one run in ten. Find the shared state and the clock.' },
-  { id: 'q-big-o', title: 'Complexity fundamentals', type: 'Multiple choice', skill: 'Algorithms', difficulty: 'Easy', minutes: 10, languages: ['Any'], usedBy: 2860, summary: 'Eight questions on time and space complexity with short code snippets.' },
-  { id: 'q-k8s', title: 'Roll back a bad deploy', type: 'Debugging', skill: 'DevOps', difficulty: 'Hard', minutes: 40, languages: ['Bash', 'YAML'], usedBy: 402, summary: 'A canary is failing health checks. Read the logs, find the config drift, recover.' },
-  { id: 'q-graph', title: 'Shortest delivery route', type: 'Coding', skill: 'Graphs', difficulty: 'Hard', minutes: 45, languages: ['JavaScript', 'Python', 'Java', 'C++'], usedBy: 877, summary: 'Dijkstra with time windows on a small city map.' },
-  { id: 'q-api', title: 'Design a webhook delivery service', type: 'System design', skill: 'APIs', difficulty: 'Medium', minutes: 40, languages: ['Any'], usedBy: 533, summary: 'Retries, idempotency, signing and what happens when a receiver is down for a day.' },
-  { id: 'q-prompt', title: 'Review an AI-written migration', type: 'AI-assisted', skill: 'Working with AI', difficulty: 'Hard', minutes: 30, languages: ['SQL', 'TypeScript'], usedBy: 371, summary: 'An assistant wrote a schema migration. Decide what to keep, fix and refuse.' },
-  { id: 'q-security', title: 'Spot the injection', type: 'Multiple choice', skill: 'Security', difficulty: 'Medium', minutes: 12, languages: ['Any'], usedBy: 1290, summary: 'Six snippets: find the injection, the open redirect and the unsafe deserialise.' },
+  { id: 'q-react', title: 'Accessible combobox in React', type: 'Coding', skill: 'Front end', difficulty: 'Hard', minutes: 50, languages: ['TypeScript'], usedBy: 590, summary: 'Build a searchable select with full keyboard support and ARIA roles.',
+    answerText:
+      "A strong answer covers these points:\n1) Markup: an input with role=\"combobox\", aria-expanded, aria-controls pointing at the listbox, aria-autocomplete=\"list\", and aria-activedescendant pointing at the active option. The list is ul role=\"listbox\" with li role=\"option\" and aria-selected.\n2) Keyboard: ArrowDown and ArrowUp move the active option, Enter selects, Escape closes, Home and End jump to the ends, and Tab closes the list. Typing filters the list.\n3) Focus: focus stays on the input and screen readers announce the active option through aria-activedescendant. A click outside closes the list.\n4) Details: scroll the active option into view, show \"No results\", give each option a stable id, and use buttons or options instead of div with onClick.",
+  },
+  { id: 'q-flaky', title: 'Stabilise a flaky test suite', type: 'Debugging', skill: 'Testing', difficulty: 'Medium', minutes: 35, languages: ['JavaScript', 'Python'], usedBy: 642, summary: 'Three tests fail one run in ten. Find the shared state and the clock.',
+    answerText:
+      "A strong answer covers these points:\n1) Shared state: tests share one object, one database row, one cache or a module-level global, so one test changes what the next test sees. Run each test alone and in a random order to prove it.\n2) The clock: Date.now(), timezone, sleep(100) and real network or database calls make tests depend on time and load. Replace sleeps with waiting for the real condition.\n3) Fix: build fresh data per test, reset globals between tests, inject a fake clock, use a fixed random seed, and isolate the database with a new schema or a rollback per test.\n4) Check: run the suite 100 times and in random order.",
+  },
+  {
+    id: 'q-big-o', title: 'Complexity fundamentals', type: 'Multiple choice', skill: 'Algorithms', difficulty: 'Easy', minutes: 10, languages: ['Any'], usedBy: 2860,
+    summary: 'A Java method loops over a sorted array. Inside the loop it runs a binary search on the same array. Pick the tight worst-case time complexity.',
+    choices: ['O(n)', 'O(n log n)', 'O(log n)', 'O(n^2)'],
+    answer: 1,
+    explanation: 'The loop runs n times. Each binary search costs O(log n). Total: O(n log n). O(n^2) is too loose, and O(n) is wrong on every input.',
+  },
+  { id: 'q-k8s', title: 'Roll back a bad deploy', type: 'Debugging', skill: 'DevOps', difficulty: 'Hard', minutes: 40, languages: ['Bash', 'YAML'], usedBy: 402, summary: 'A canary is failing health checks. Read the logs, find the config drift, recover.',
+    answerText:
+      "A strong answer covers these points:\n1) Read the logs and events: kubectl describe pod and kubectl logs --previous show why the health checks fail.\n2) Compare the running config with the last good release: ConfigMap, Secret, env vars, resource limits and the image tag. The canary has config drift: a new value the app cannot start with.\n3) Roll back now: kubectl rollout undo deployment/<name>, or deploy the previous image tag. Watch kubectl rollout status and the health endpoint until the canary is healthy again.\n4) After the rollback: fix the config in Git, add a check that catches the bad value, and compare the config hash of the canary with the last good release.",
+  },
+  { id: 'q-graph', title: 'Shortest delivery route', type: 'Coding', skill: 'Graphs', difficulty: 'Hard', minutes: 45, languages: ['JavaScript', 'Python', 'Java', 'C++'], usedBy: 877, summary: 'Dijkstra with time windows on a small city map.',
+    answerText:
+      "A strong answer covers these points:\n1) Model the city as a graph: nodes are stops and edges are roads with a travel time. Each order has a time window [open, close] and a service time.\n2) Use Dijkstra with the state (node, arrival time). The priority queue pops the smallest arrival time. For each edge, arrival = time + travel time. If arrival is after the window close, skip that edge. If arrival is before the window open, wait until the window open.\n3) Keep the best arrival time per node and skip a state that is not better.\n4) Time: O((V + E) log V) with a binary heap. Show a small example with one tight window and the wait step.",
+  },
+  { id: 'q-api', title: 'Design a webhook delivery service', type: 'System design', skill: 'APIs', difficulty: 'Medium', minutes: 40, languages: ['Any'], usedBy: 533, summary: 'Retries, idempotency, signing and what happens when a receiver is down for a day.',
+    answerText:
+      "A strong answer covers these points:\n1) Store: write the event and a webhook row in one database transaction (outbox), then a worker sends the rows.\n2) Send: a POST with a HMAC-SHA256 signature over the timestamp and the body, an event id and a timestamp. The receiver checks the signature and rejects old timestamps.\n3) Retries: exponential backoff with jitter (for example 1 min, 5 min, 30 min, 2 h, 6 h), then a dead-letter table after N tries. Send the same event id on every try so the receiver can ignore repeats.\n4) Receiver down for a day: keep the events in the queue and keep retrying. Let the receiver replay events by id from the API. Old events must not block new ones: use a queue per receiver or a rate limit.\n5) Ops: log each attempt, show delivery status, allow manual retry and replay, and alert on a high failure rate.",
+  },
+  { id: 'q-prompt', title: 'Review an AI-written migration', type: 'AI-assisted', skill: 'Working with AI', difficulty: 'Hard', minutes: 30, languages: ['SQL', 'TypeScript'], usedBy: 371, summary: 'An assistant wrote a schema migration. Decide what to keep, fix and refuse.',
+    answerText:
+      "A strong answer covers these points:\n1) Locks and downtime: check each statement against the table size and the Postgres 15 lock rules. ADD COLUMN with a default can rewrite the table, and a new NOT NULL constraint scans it. Use ADD CONSTRAINT ... NOT VALID then VALIDATE CONSTRAINT, and CREATE INDEX CONCURRENTLY, to avoid long locks.\n2) Backfill: update old rows in batches, not in one large UPDATE, so the migration does not block writes.\n3) Rollback: write and test the down migration. Check that existing data fits the new type before the change.\n4) AI output: check each statement against the Postgres 15 docs and run the migration on a copy with production-size data. Keep what is correct, fix what locks, and reject anything that drops data or cannot roll back.",
+  },
+  {
+    id: 'q-security', title: 'Spot the injection', type: 'Multiple choice', skill: 'Security', difficulty: 'Medium', minutes: 12, languages: ['Any'], usedBy: 1290,
+    summary: 'The email comes from the HTTP request. Pick the query that is safe from SQL injection.',
+    choices: [
+      `SELECT id FROM users WHERE email = '" + email + "'`,
+      'SELECT id FROM users WHERE email = $1  (email is passed as a query parameter)',
+      `SELECT id FROM users WHERE email = '" + email.replace("'", "") + "'`,
+      `SELECT id FROM users WHERE email = " + email`,
+    ],
+    answer: 1,
+    explanation: 'Query parameters ($1) send the value apart from the SQL text, so the input cannot change the query. Concatenation allows injection. Removing quotes by hand is not safe either: an attacker can use a backslash to escape the quote.',
+  },
 ]
 
 /* Sample candidates. Their code playback is built from the problem's solution. */
