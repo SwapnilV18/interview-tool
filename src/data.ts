@@ -231,6 +231,17 @@ export const getAnyProblem = (id: string | null | undefined) =>
 /* Question library for code tests. `problemId` marks runnable coding questions (Java only today).
    The JavaScript problems in PROBLEMS above power the /demo sample challenge, not code tests. */
 export type QuestionType = 'Coding' | 'Debugging' | 'Code review' | 'System design' | 'AI-assisted' | 'Multiple choice'
+export type ReviewPoint = {
+  /** Short name of the problem. */
+  title: string
+  /** The code from the diff that causes the problem. */
+  problem: string
+  /** The corrected code. */
+  fix: string
+  /** Why the problem happens and why the fix works. */
+  explanation: string
+}
+
 export type Question = {
   id: string
   title: string
@@ -250,8 +261,10 @@ export type Question = {
   choices?: string[]
   answer?: number
   explanation?: string
-  /** Model answer for the admin answer key (code review, open questions). */
+  /** Model answer for the admin answer key (open questions). */
   answerText?: string
+  /** Code review questions: each problem, the bad code, the right code and why. */
+  review?: ReviewPoint[]
 }
 
 export const QUESTION_TYPES: QuestionType[] = ['Coding', 'Debugging', 'Code review', 'System design', 'AI-assisted', 'Multiple choice']
@@ -278,8 +291,106 @@ export const QUESTIONS: Question[] = [
       'refundAll(paymentId, reason) refunds the remaining amount in one refund. It returns an empty list when the payment is fully refunded.',
       'Two requests for the same payment can run at the same time on different threads. Each captured cent must be refunded at most once, and each real refund must reach the gateway and the ledger exactly once. The gateway accepts an idempotency key with each refund call.',
     ],
-    answerText:
-      '1) Race in refundPayment: it reads the refunds, then inserts a new row. Two requests at the same time can both pass the limit check and refund more than the captured amount. Lock the payment row in a transaction (SELECT ... FOR UPDATE) before you read the refunds.\n2) The gateway refund runs before the ledger entry. If ledger.record throws, the money has left the gateway, but the refund stays PENDING and the caller sees an error. A retry refunds again because there is no idempotency key. Send the refund id as an idempotency key to the gateway, and write the ledger entry in the same transaction as the status change.\n3) The limit check sums every refund, including FAILED ones, so one failed refund blocks new refunds. Count only PENDING and SETTLED refunds, and do the read and insert under the same lock. refundAll also reads the remaining amount, then calls refundPayment, which reads again. Two refundAll calls can over-refund.',
+    review: [
+      {
+        title: "The refund limit check has no lock. Two requests can refund more than the payment.",
+        problem: `List<Refund> existing = refunds.findByPaymentId(paymentId);
+long refunded = existing.stream().mapToLong(Refund::getAmountCents).sum();
+if (refunded + amountCents > payment.getAmountCents()) {
+  throw new ConflictException("refund exceeds the captured amount");
+}
+
+Refund refund = refunds.insert(
+    new Refund(paymentId, amountCents, reason, RefundStatus.PENDING));`,
+        fix: `// One transaction. Lock the payment row before you read the refunds.
+@Transactional
+public Refund refundPayment(String paymentId, long amountCents, String reason) {
+  Payment payment = payments.findByIdForUpdate(paymentId)   // SELECT ... FOR UPDATE
+      .orElseThrow(() -> new NotFoundException("payment"));
+  ...
+  List<Refund> existing = refunds.findByPaymentId(paymentId);  // reads after the lock
+  long refunded = existing.stream().mapToLong(Refund::getAmountCents).sum();
+  if (refunded + amountCents > payment.getAmountCents()) {
+    throw new ConflictException("refund exceeds the captured amount");
+  }
+  Refund refund = refunds.insert(
+      new Refund(paymentId, amountCents, reason, RefundStatus.PENDING));
+  ...
+}`,
+        explanation: "This is a check-then-act race. Two requests for the same payment run on two threads. Both read the refunds before either request inserts a row. Example: the payment is 100.00 and no refund exists yet. Request A asks for 60.00 and request B asks for 60.00. Both read refunded = 0, both pass the check, both insert. The payment is now refunded 120.00. Fix: start a transaction, lock the payment row with SELECT ... FOR UPDATE (findByIdForUpdate), then read the refunds, check the limit and insert. The second request waits on the lock. When it gets the lock, it reads the new refund row and correctly throws ConflictException.",
+      },
+      {
+        title: "FAILED refunds count toward the limit. One failed refund blocks new refunds.",
+        problem: `List<Refund> existing = refunds.findByPaymentId(paymentId);
+long refunded = existing.stream().mapToLong(Refund::getAmountCents).sum();`,
+        fix: `List<Refund> existing = refunds.findByPaymentId(paymentId);
+long refunded = existing.stream()
+    .filter(r -> r.getStatus() != RefundStatus.FAILED)
+    .mapToLong(Refund::getAmountCents)
+    .sum();
+
+// Or do it in the query:
+// select amount_cents from refunds
+//  where payment_id = ? and status in ('PENDING', 'SETTLED')`,
+        explanation: "The gateway failed, so the money never left. Requirement 4 says a FAILED refund must not count, but the stream sums every row, including FAILED. Example: a payment is 100.00. A 100.00 refund fails at the gateway and becomes FAILED. The customer asks again: refunded = 100 and refunded + 100 > 100, so the service throws and the customer can never get a refund. Fix: skip FAILED rows in the sum, in refundPayment and also in refundAll. Count only PENDING and SETTLED refunds.",
+      },
+      {
+        title: "The gateway refund runs before the ledger write, and there is no idempotency key.",
+        problem: `Refund refund = refunds.insert(
+    new Refund(paymentId, amountCents, reason, RefundStatus.PENDING));
+
+try {
+  gateway.refund(payment.getChargeId(), amountCents);
+} catch (GatewayException e) {
+  refunds.updateStatus(refund.getId(), RefundStatus.FAILED);
+  throw new PaymentGatewayException("refund failed", e);
+}
+
+ledger.record(payment.getAccountId(), "refund", amountCents, refund.getId());
+refunds.updateStatus(refund.getId(), RefundStatus.SETTLED);`,
+        fix: `@Transactional
+public Refund refundPayment(String paymentId, long amountCents, String reason) {
+  ...
+  Refund refund = refunds.insert(
+      new Refund(paymentId, amountCents, reason, RefundStatus.PENDING));
+  try {
+    // Send the refund id as the idempotency key.
+    gateway.refund(payment.getChargeId(), amountCents, refund.getId());
+  } catch (GatewayException e) {
+    refunds.updateStatus(refund.getId(), RefundStatus.FAILED);
+    throw new PaymentGatewayException("refund failed", e);
+  }
+  // Ledger row and SETTLED status commit together, or not at all.
+  ledger.record(payment.getAccountId(), "refund", amountCents, refund.getId());
+  refunds.updateStatus(refund.getId(), RefundStatus.SETTLED);
+  return refund.withStatus(RefundStatus.SETTLED);
+}`,
+        explanation: "After gateway.refund succeeds, the money has left. If ledger.record then throws, the catch block does not run, the transaction rolls back, the refund row is gone or stays PENDING, and the caller gets an error. The caller retries and gateway.refund sends the money a second time, because the call has no idempotency key. Fix: 1) pass the refund id as the idempotency key, so the gateway ignores a repeat for the same refund; 2) write the ledger row and set SETTLED in one database transaction, so both save or neither saves; 3) if the ledger write fails after the gateway call, do not mark the refund FAILED, because the money did move. Retry the ledger write with the same refund id.",
+      },
+      {
+        title: "refundAll computes the remaining amount without a lock, then refundPayment reads again.",
+        problem: `List<Refund> existing = refunds.findByPaymentId(paymentId);
+long remaining = payment.getAmountCents()
+    - existing.stream().mapToLong(Refund::getAmountCents).sum();
+if (remaining <= 0) {
+  return List.of();
+}
+return List.of(refundPayment(paymentId, remaining, reason));`,
+        fix: `@Transactional
+public List<Refund> refundAll(String paymentId, String reason) {
+  // Same lock as refundPayment, in the same transaction.
+  Payment payment = payments.findByIdForUpdate(paymentId)
+      .orElseThrow(() -> new NotFoundException("payment"));
+  long remaining = remainingRefundable(payment);   // skips FAILED refunds
+  if (remaining <= 0) {
+    return List.of();
+  }
+  // Pass the locked payment in. Do not read it or lock it again.
+  return List.of(refundPaymentLocked(payment, remaining, reason));
+}`,
+        explanation: "Two refundAll calls for the same 100.00 payment both read existing = [] and both compute remaining = 100.00. Each one then calls refundPayment with 100.00. The limit check in refundPayment has no lock either, so both insert a 100.00 refund. The payment is refunded 200.00. Even with a lock in refundPayment, refundAll would read stale data first and then call a method that locks and reads again. Other refundPayment calls between the two reads can change the answer. Fix: lock the payment row once at the start of refundAll, compute the remaining amount from the locked row, and do the refund with that same locked payment in the same transaction. Also skip FAILED refunds in the remaining sum.",
+      },
+    ],
     code: `diff --git a/src/main/java/com/shop/payments/RefundService.java b/src/main/java/com/shop/payments/RefundService.java
 index 10cfeb7..47b1923 100644
 --- a/src/main/java/com/shop/payments/RefundService.java

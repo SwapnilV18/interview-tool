@@ -39,6 +39,32 @@ export function AnswerKey({ q, className }: { q: Question; className?: string })
             {p.tests.length} tests in the harness. {p.lang === 'java' ? 'The candidate sees every test.' : `The candidate sees ${p.tests.filter((t) => !t.hidden).length} of them; the hidden tests stay in the browser.`}
           </p>
         </>
+      ) : q.review ? (
+        <>
+          <p className="text-[13px] font-medium text-fg">Problems and fixes</p>
+          <ol className="grid gap-3">
+            {q.review.map((r, i) => (
+              <li key={r.title} className="grid gap-2.5 rounded-[12px] bg-surface-2 p-3.5 ring-1 ring-inset ring-line">
+                <p className="text-[14.5px] leading-snug font-medium text-fg">
+                  <span className="mr-1.5 font-semibold text-brand-text">Problem {i + 1}.</span>
+                  {r.title}
+                </p>
+                <div>
+                  <p className="text-[11.5px] font-semibold tracking-wide text-[#7f1d1d] uppercase">Code with the problem</p>
+                  <pre className="scrollbar-thin mt-1 overflow-auto rounded-[10px] bg-[#fceceb] p-3 font-mono text-[12px] leading-5 text-[#7f1d1d] ring-1 ring-inset ring-[#f0c9c6]"><code>{r.problem}</code></pre>
+                </div>
+                <div>
+                  <p className="text-[11.5px] font-semibold tracking-wide text-[#14532d] uppercase">Right code</p>
+                  <pre className="scrollbar-thin mt-1 overflow-auto rounded-[10px] bg-[#edf7ee] p-3 font-mono text-[12px] leading-5 text-[#14532d] ring-1 ring-inset ring-[#c6e3ca]"><code>{r.fix}</code></pre>
+                </div>
+                <div>
+                  <p className="text-[11.5px] font-semibold tracking-wide text-faint uppercase">Why</p>
+                  <p className="mt-1 text-[13.5px] leading-relaxed text-muted">{r.explanation}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </>
       ) : q.answerText ? (
         <>
           <p className="text-[13px] font-medium text-fg">Model answer</p>
