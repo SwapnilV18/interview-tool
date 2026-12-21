@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
@@ -16,6 +17,7 @@ import { JavaRunError, findJavaProblem, javaLimits, runJava } from './javaRun.js
 */
 
 const PORT = Number(process.env.PORT || 18080)
+const ADMIN_USER = (process.env.ADMIN_USER || 'admin').trim()
 const ADMIN_KEY = (process.env.ADMIN_KEY || '').trim()
 
 /* AI ranking for CSV uploads without a Rank column. Any OpenAI-compatible endpoint works. */
@@ -97,7 +99,7 @@ app.use(
       return ORIGINS.includes(origin) ? origin : null
     },
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['content-type', 'x-admin-key'],
+    allowHeaders: ['content-type', 'x-admin-user', 'x-admin-key'],
     maxAge: 86400,
   }),
 )
@@ -116,10 +118,31 @@ function serverError(c, err) {
   return c.json({ error: 'Server error. Try again.' }, 500)
 }
 
-/* Writes need the admin key when ADMIN_KEY is set in server/.env. */
+/*
+  Admin routes need the username and password (ADMIN_USER and ADMIN_KEY in
+  server/.env). With no ADMIN_KEY they stay locked. Ten wrong tries from one
+  address block it for a minute.
+*/
+const loginFails = new Map()
+
+const sameText = (a, b) => {
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
 const requireAdmin = async (c, next) => {
-  if (ADMIN_KEY && c.req.header('x-admin-key') !== ADMIN_KEY) {
-    return c.json({ error: 'Admin key is missing or wrong.' }, 401)
+  if (!ADMIN_KEY) return c.json({ error: 'Admin login is off. Set ADMIN_KEY in server/.env.' }, 503)
+  const ip = c.req.header('cf-connecting-ip') || 'local'
+  const now = Date.now()
+  const fails = (loginFails.get(ip) || []).filter((t) => now - t < 60000)
+  if (fails.length >= 10) return c.json({ error: 'Too many wrong tries. Wait a minute and try again.' }, 429)
+  const userOk = sameText(c.req.header('x-admin-user') || '', ADMIN_USER)
+  const keyOk = sameText(c.req.header('x-admin-key') || '', ADMIN_KEY)
+  if (!userOk || !keyOk) {
+    if (loginFails.size > 5000) loginFails.clear()
+    loginFails.set(ip, [...fails, now])
+    return c.json({ error: 'Wrong username or password.' }, 401)
   }
   await next()
 }
@@ -145,6 +168,8 @@ app.get('/api/health', async (c) => {
     return c.json({ ok: false, db: 'down' }, 503)
   }
 })
+
+app.get('/api/admin/check', requireAdmin, (c) => c.json({ ok: true }))
 
 /* Shared papers and assessments: the admin page publishes one, the candidate page reads it by id. */
 
@@ -422,7 +447,7 @@ app.put('/api/mgpt/sessions/:id', async (c) => {
     session.id !== key ||
     typeof session.candidateName !== 'string' ||
     !Array.isArray(session.steps) ||
-    session.steps.length > 20
+    session.steps.length > 500
   ) {
     return c.json({ error: 'Send an MGPT session.' }, 400)
   }

@@ -42,13 +42,11 @@ export type MgptSession = {
   targetLength: number
 }
 
-/** Safety valve: skipping can't stall a test forever. */
-const MAX_EXTRA_FOR_SKIPS = 10
-
 const STORE_KEY = 'mgpt:session'
 const EMPTY: MgptSession | null = null
 
-export const useMgptSession = () => useStored<MgptSession | null>(STORE_KEY, EMPTY)
+/** Each candidate link keeps its own attempt, so it never shows another attempt saved in the same browser. */
+export const useMgptSession = (linkId?: string) => useStored<MgptSession | null>(linkId ? `${STORE_KEY}:${linkId}` : STORE_KEY, EMPTY)
 
 export function rankOf(q: BankQuestion): number {
   const n = Math.round(Number(q.rank ?? 4))
@@ -111,8 +109,7 @@ function advance(session: MgptSession, bank: BankQuestion[], topics: Topic[], st
   const answered = steps.filter((s) => !s.skipped).length
   const highest = step.correct ? Math.max(session.highest, step.rank) : session.highest
   const mastered = step.correct && step.rank === MGPT_RANK_COUNT
-  const outOfRoom = steps.length >= session.targetLength + MAX_EXTRA_FOR_SKIPS
-  const done = mastered || answered >= session.targetLength || outOfRoom
+  const done = mastered || answered >= session.targetLength
   const next = done ? null : pickQuestion(bank, topics, nextTarget, steps)
   return {
     ...session,

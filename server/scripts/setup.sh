@@ -59,6 +59,7 @@ POSTGRES_PASSWORD=$(rand 24)
 API_PORT=${API_PORT:-18080}
 PISTON_PORT=${PISTON_PORT:-19000}
 PISTON_JAVA_VERSION=15
+ADMIN_USER=admin
 ADMIN_KEY=$(rand 24)
 ALLOWED_ORIGINS=*
 API_DOMAIN=$domain
@@ -162,7 +163,8 @@ echo "     Note: use a domain that is added to Cloudflare."
 echo
 echo "Settings for the app (put these in .env.production at the repo root, then push):"
 echo "  VITE_API_URL=https://${DOMAIN_VALUE:-api.example.com}"
-echo "  VITE_ADMIN_KEY=${ADMIN_KEY_VALUE}"
+echo
+echo "Admin sign-in: ADMIN_USER and ADMIN_KEY in server/.env."
 echo
 echo "GitHub Pages: in the repo, open Settings > Pages and choose Source: GitHub Actions."
 echo "The workflow .github/workflows/deploy-pages.yml builds and deploys on push to main."

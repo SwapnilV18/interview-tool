@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { BrainCircuit, ClipboardList, LibraryBig, RotateCcw, Settings, Users } from 'lucide-react'
+import { BrainCircuit, ClipboardList, LibraryBig, LogOut, RotateCcw, Settings, Users } from 'lucide-react'
 
 import { BRAND } from '../content'
+import { readAdminLogin, saveAdminLogin } from '../lib/apiConfig'
 import { cx } from '../lib/cx'
 import { isCurrent, Link, useLocation } from '../lib/router'
 import { resetDemo } from '../lib/store'
@@ -45,6 +46,19 @@ export function WorkspaceBar() {
         <Button variant="ghost" size="sm" className="ml-auto" icon={<RotateCcw className="size-3.5" />} onClick={() => setConfirm(true)}>
           Reset demo data
         </Button>
+        {readAdminLogin() && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<LogOut className="size-3.5" />}
+            onClick={() => {
+              saveAdminLogin(null)
+              window.location.reload()
+            }}
+          >
+            Sign out
+          </Button>
+        )}
       </Container>
       <Modal open={confirm} onClose={() => setConfirm(false)} title="Reset demo data?" description="Removes your submitted attempts, review notes, saved code tests, questionnaires and custom topics from this browser. The sample candidates stay.">
         <div className="flex justify-end gap-2">

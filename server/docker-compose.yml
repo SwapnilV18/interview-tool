@@ -39,6 +39,7 @@ services:
       PGUSER: ${POSTGRES_USER:-interview}
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in server/.env}
       PGDATABASE: ${POSTGRES_DB:-interview_tool}
+      ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_KEY: ${ADMIN_KEY:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       # Java test runs go to the Piston sandbox container.

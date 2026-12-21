@@ -24,7 +24,7 @@ export function Mgpt({ id }: { id?: string } = {}) {
   const [topics] = useAdminTopics()
   const [customQuestions] = useAdminQuestions()
   const [dbQuestions] = useDbQuestions()
-  const [session, setSession] = useMgptSession()
+  const [session, setSession] = useMgptSession(id)
   const [config, setConfig] = useState<MgptConfig | 'expired' | 'loading' | null>(id ? 'loading' : null)
 
   useEffect(() => {
@@ -35,8 +35,8 @@ export function Mgpt({ id }: { id?: string } = {}) {
     if (!id) return
     let cancelled = false
     fetch(apiUrl(`/api/mgpt-config/${id}`))
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: { config: MgptConfig }) => {
+      .then((r) => (r.ok ? (r.json() as Promise<{ config: MgptConfig }>) : Promise.reject(r.status)))
+      .then((d) => {
         if (!cancelled) setConfig(d.config)
       })
       .catch(() => {
@@ -104,7 +104,8 @@ export function Mgpt({ id }: { id?: string } = {}) {
             onSkip={() => setSession((s) => (s ? skipMgpt(s, bank, topics) : s))}
           />
         )}
-        {session && session.finishedAt && (
+        {id && session && session.finishedAt && <Submitted name={session.candidateName} />}
+        {!id && session && session.finishedAt && (
           <Result
             session={session}
             onRestart={() => {
@@ -114,6 +115,17 @@ export function Mgpt({ id }: { id?: string } = {}) {
         )}
       </div>
     </Container>
+  )
+}
+
+/** What a candidate sees at the end: no score and no answers. The interviewer reads those in Admin. */
+function Submitted({ name }: { name: string }) {
+  return (
+    <Card className="p-6 sm:p-7">
+      <CircleCheck aria-hidden className="size-7 text-brand-text" />
+      <h2 className="mt-2 text-[22px] font-medium">Test submitted</h2>
+      <p className="mt-1 text-[15px] text-muted">Thank you, {name}. Your interviewer has your answers. You can close this page.</p>
+    </Card>
   )
 }
 
@@ -150,6 +162,7 @@ function Intro({
             'Answer right and the next question is harder.',
             'Answer wrong and the next question is easier.',
             'A right answer to the hardest question ends the test.',
+            'You can skip a question. Another one takes its place.',
             `The test has up to ${questionCount} questions.`,
           ].map((rule, index) => (
             <li key={rule} className="flex items-start gap-3 text-[15px] leading-relaxed text-muted">
@@ -233,7 +246,7 @@ function Active({ session, onAnswer, onSkip }: { session: MgptSession; onAnswer:
         </div>
 
         <div className="mt-5 flex items-center justify-between gap-2">
-          <Button variant="ghost" icon={<X className="size-4" />} onClick={() => setChosen(null) || onSkip()}>
+          <Button variant="ghost" icon={<X className="size-4" />} onClick={onSkip}>
             Skip this question
           </Button>
           <Button icon={<ArrowRight className="size-4" />} disabled={chosen === null} onClick={() => chosen !== null && onAnswer(chosen)}>

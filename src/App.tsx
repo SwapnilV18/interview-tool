@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 
+import { AdminGate } from './components/AdminGate'
 import { ToastProvider } from './components/Toast'
 import { WorkspaceBar } from './components/WorkspaceBar'
 import { BRAND } from './content'
@@ -91,7 +92,13 @@ export function App() {
         </a>
         <WorkspaceBar />
         <main id="main" ref={main} tabIndex={-1} className="min-h-[60vh] outline-none">
-          <Suspense fallback={<Blank />}>{hit ? hit.render(params) : <NotFound />}</Suspense>
+          {hit ? (
+            <AdminGate>
+              <Suspense fallback={<Blank />}>{hit.render(params)}</Suspense>
+            </AdminGate>
+          ) : (
+            <NotFound />
+          )}
         </main>
       </>
     )

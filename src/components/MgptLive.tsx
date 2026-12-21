@@ -14,8 +14,8 @@ import type { LiveMgptSession } from '../lib/mgptLive'
 const RANKS = Array.from({ length: MGPT_RANK_COUNT }, (_, i) => i + 1)
 /** The candidate page sends a heartbeat every 10 seconds, so a session with no update for 60 seconds is away. */
 const ACTIVE_MS = 60_000
-/** The live view lists attempts from the last hour. */
-const RECENT_MS = 3_600_000
+/** The live view lists attempts from the last 7 days: candidates no longer see their own result. */
+const RECENT_MS = 7 * 24 * 3_600_000
 
 function statusOf(s: LiveMgptSession, now: number) {
   if (s.finishedAt) return { live: false, label: 'Finished' }
@@ -229,9 +229,9 @@ function Detail({ s, live }: { s: LiveMgptSession; live: boolean }) {
                   <p className="mt-2 text-[14px] leading-snug font-medium text-fg">
                     <QuestionText text={step.question.prompt} />
                   </p>
-                  <p className="mt-1.5 text-[13px] text-muted">
+                  {!step.skipped && <p className="mt-1.5 text-[13px] text-muted">
                     Answer: {LETTERS[step.chosen] ?? '?'}. <QuestionText text={chosenText} />
-                  </p>
+                  </p>}
                   {!step.correct && (
                     <p className="text-[13px] text-muted">
                       Right answer: {LETTERS[step.question.answer] ?? '?'}. <QuestionText text={rightText} />

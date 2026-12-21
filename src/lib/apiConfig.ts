@@ -3,18 +3,38 @@
 
   By default the app calls /api/... on the same origin (the Cloudflare Worker
   in local dev). For GitHub Pages, set VITE_API_URL to the home API server
-  address and VITE_ADMIN_KEY to the same value as ADMIN_KEY on that server.
-  See .env.example.
+  address. See .env.example.
+
+  The admin username and password are never part of the build. The admin types
+  them on the sign-in screen and they stay in this browser tab only.
 */
 export const API_BASE = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
-const ADMIN_KEY = (import.meta.env.VITE_ADMIN_KEY ?? '').trim()
 
 export const apiUrl = (path: string) => `${API_BASE}${path}`
 
-/** Headers for a JSON write. Adds the admin key when one is set. */
+const LOGIN_KEY = 'codetrial:admin-login'
+
+export type AdminLogin = { user: string; password: string }
+
+export function readAdminLogin(): AdminLogin | null {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(LOGIN_KEY) ?? 'null') as AdminLogin | null
+  } catch {
+    return null
+  }
+}
+
+export function saveAdminLogin(login: AdminLogin | null) {
+  if (login) window.sessionStorage.setItem(LOGIN_KEY, JSON.stringify(login))
+  else window.sessionStorage.removeItem(LOGIN_KEY)
+}
+
+export const adminHeaders = ({ user, password }: AdminLogin): Record<string, string> => ({ 'x-admin-user': user, 'x-admin-key': password })
+
+/** Headers for an API call. Adds the admin login when the admin is signed in. */
 export function apiHeaders(hasBody: boolean): Record<string, string> {
-  const headers: Record<string, string> = {}
+  const login = readAdminLogin()
+  const headers: Record<string, string> = login ? adminHeaders(login) : {}
   if (hasBody) headers['content-type'] = 'application/json'
-  if (ADMIN_KEY) headers['x-admin-key'] = ADMIN_KEY
   return headers
 }

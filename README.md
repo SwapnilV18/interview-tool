@@ -106,8 +106,9 @@ needs a domain name added to Cloudflare (a free plan is fine). Then set
 `https://your-name.github.io`, and restart with `docker compose up -d`.
 
 For the app, copy `.env.example` to `.env.production` at the repo root and set
-`VITE_API_URL` (your tunnel address, for example `https://api.example.com`) and
-`VITE_ADMIN_KEY` (same as `ADMIN_KEY` in `server/.env`). Push to GitHub. The
+`VITE_API_URL` (your tunnel address, for example `https://api.example.com`).
+Admin pages ask for `ADMIN_USER` and `ADMIN_KEY` from `server/.env`; candidate
+links do not. Push to GitHub. The
 workflow `.github/workflows/deploy-pages.yml` builds, fills the base path for
 the repo and deploys `dist/client` to GitHub Pages. In the repo, set
 Settings > Pages > Source to GitHub Actions. The build also writes
@@ -166,7 +167,7 @@ returns compile errors and test results. The candidate sees the Java version
 on the question and in the editor header.
 
 To try Java in local dev (`bun run dev`), the dev Worker has no Java sandbox
-and answers 503. Put `VITE_API_URL` and `VITE_ADMIN_KEY` in
+and answers 503. Put `VITE_API_URL` in
 `.env.development.local` to send local runs to the home API server instead.
 Python, Angular and React are not set up; the runner only runs Java today
 (JavaScript stays in the browser). Database questions are multiple choice.
