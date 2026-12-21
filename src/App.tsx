@@ -34,6 +34,7 @@ const routes: Route[] = [
   { path: '/library', title: () => 'Question library', layout: 'app', render: () => <Library /> },
   { path: '/assessments', title: () => 'Code tests', layout: 'app', render: () => <Assessments /> },
   { path: '/mgpt', title: () => 'MGPT test', layout: 'app', render: () => <Mgpt /> },
+  { path: '/mgpt/:id', title: () => 'MGPT test', layout: 'bare', render: (p) => <Mgpt id={p.id!} /> },
   { path: '/admin', title: () => 'Questionnaire admin', layout: 'app', render: () => <Admin /> },
   { path: '/quiz/:id', title: () => 'Questionnaire', layout: 'bare', render: (p) => <Quiz id={p.id!} /> },
   { path: '/assessment/:id', title: () => 'Code test', layout: 'bare', render: (p) => <AssessmentQuiz id={p.id!} /> },

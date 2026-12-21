@@ -6,7 +6,7 @@ import { Card, CardHeader } from './Card'
 import { QuestionText } from './QuestionText'
 import { cx } from '../lib/cx'
 import { LETTERS } from '../lib/questionnaires'
-import { MGPT_LENGTH, MGPT_RANK_COUNT, rankLabel } from '../lib/mgpt'
+import { MGPT_RANK_COUNT, rankLabel } from '../lib/mgpt'
 import type { MgptCurrent } from '../lib/mgpt'
 import { fetchLiveMgptSessions } from '../lib/mgptLive'
 import type { LiveMgptSession } from '../lib/mgptLive'
@@ -104,8 +104,8 @@ export function MgptLive() {
         <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <ol className="grid gap-2">
             {list.map((s) => {
-              const answered = s.steps.length
-              const correct = s.steps.filter((x) => x.correct).length
+              const answered = s.steps.filter((x) => !x.skipped).length
+              const correct = s.steps.filter((x) => x.correct && !x.skipped).length
               const { live, label } = statusOf(s, now)
               const on = selected?.id === s.id
               return (
@@ -127,7 +127,7 @@ export function MgptLive() {
                     </span>
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
                       <span>
-                        Question {Math.min(answered + (live && s.current ? 1 : 0), MGPT_LENGTH)} of {MGPT_LENGTH}
+                        Question {Math.min(answered + (live && s.current ? 1 : 0), s.targetLength)} of {s.targetLength}
                       </span>
                       <span>
                         Rank {live && s.current ? s.current.rank : Math.max(1, s.highest)} of {MGPT_RANK_COUNT}
@@ -177,8 +177,8 @@ function Ladder({ current, highest }: { current: number; highest: number }) {
 }
 
 function Detail({ s, live }: { s: LiveMgptSession; live: boolean }) {
-  const answered = s.steps.length
-  const correct = s.steps.filter((x) => x.correct).length
+  const answered = s.steps.filter((x) => !x.skipped).length
+  const correct = s.steps.filter((x) => x.correct && !x.skipped).length
   const current = live ? s.current : null
   const currentRank = current ? current.rank : Math.max(1, s.highest)
   const percent = answered > 0 ? Math.round((correct / answered) * 100) : 0
@@ -194,7 +194,7 @@ function Detail({ s, live }: { s: LiveMgptSession; live: boolean }) {
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
           <span>
-            Answered {answered} of {MGPT_LENGTH}
+            Answered {answered} of {s.targetLength}
           </span>
           <span>
             {correct} right ({percent}%)
@@ -224,7 +224,7 @@ function Detail({ s, live }: { s: LiveMgptSession; live: boolean }) {
                     <Badge tone="brand">Rank {step.rank}</Badge>
                     <Badge>{step.topic}</Badge>
                     <Badge>{step.question.subtopic}</Badge>
-                    <Badge tone={step.correct ? 'brand' : 'danger'}>{step.correct ? 'Correct' : 'Wrong'}</Badge>
+                    <Badge tone={step.skipped ? 'neutral' : step.correct ? 'brand' : 'danger'}>{step.skipped ? 'Skipped' : step.correct ? 'Correct' : 'Wrong'}</Badge>
                   </div>
                   <p className="mt-2 text-[14px] leading-snug font-medium text-fg">
                     <QuestionText text={step.question.prompt} />

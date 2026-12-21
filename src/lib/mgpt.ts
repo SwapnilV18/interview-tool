@@ -19,6 +19,7 @@ export type MgptStep = {
   rank: number
   chosen: number
   correct: boolean
+  skipped?: boolean
 }
 
 export type MgptCurrent = {
@@ -37,7 +38,12 @@ export type MgptSession = {
   /** Highest rank answered correctly so far. */
   highest: number
   finishedAt: number | null
+  /** How many scored (non-skipped) answers this candidate's link is configured for. */
+  targetLength: number
 }
+
+/** Safety valve: skipping can't stall a test forever. */
+const MAX_EXTRA_FOR_SKIPS = 10
 
 const STORE_KEY = 'mgpt:session'
 const EMPTY: MgptSession | null = null
@@ -86,7 +92,7 @@ export function pickQuestion(bank: BankQuestion[], topics: Topic[], target: numb
   return null
 }
 
-export function startMgpt(candidateName: string, bank: BankQuestion[], topics: Topic[]): MgptSession {
+export function startMgpt(candidateName: string, bank: BankQuestion[], topics: Topic[], targetLength: number = MGPT_LENGTH): MgptSession {
   const current = pickQuestion(bank, topics, 1, [])
   return {
     id: `mgpt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -96,6 +102,24 @@ export function startMgpt(candidateName: string, bank: BankQuestion[], topics: T
     current,
     highest: 0,
     finishedAt: current ? null : Date.now(),
+    targetLength,
+  }
+}
+
+function advance(session: MgptSession, bank: BankQuestion[], topics: Topic[], step: MgptStep, nextTarget: number): MgptSession {
+  const steps = [...session.steps, step]
+  const answered = steps.filter((s) => !s.skipped).length
+  const highest = step.correct ? Math.max(session.highest, step.rank) : session.highest
+  const mastered = step.correct && step.rank === MGPT_RANK_COUNT
+  const outOfRoom = steps.length >= session.targetLength + MAX_EXTRA_FOR_SKIPS
+  const done = mastered || answered >= session.targetLength || outOfRoom
+  const next = done ? null : pickQuestion(bank, topics, nextTarget, steps)
+  return {
+    ...session,
+    steps,
+    highest,
+    current: next,
+    finishedAt: done || !next ? Date.now() : null,
   }
 }
 
@@ -105,19 +129,15 @@ export function answerMgpt(session: MgptSession, bank: BankQuestion[], topics: T
   const { question, topic, rank } = session.current
   const correct = chosen === question.answer
   const step: MgptStep = { question, topic, rank, chosen, correct }
-  const steps = [...session.steps, step]
-  const highest = correct ? Math.max(session.highest, rank) : session.highest
-  const nextTarget = correct ? Math.min(MGPT_RANK_COUNT, rank + 1) : Math.max(1, rank - 1)
-  const mastered = correct && rank === MGPT_RANK_COUNT
-  const done = mastered || steps.length >= MGPT_LENGTH
-  const next = done ? null : pickQuestion(bank, topics, nextTarget, steps)
-  return {
-    ...session,
-    steps,
-    highest,
-    current: next,
-    finishedAt: done || !next ? Date.now() : null,
-  }
+  return advance(session, bank, topics, step, correct ? Math.min(MGPT_RANK_COUNT, rank + 1) : Math.max(1, rank - 1))
+}
+
+/** Skipping doesn't count toward the candidate's target: it pulls in one more question at the same rank. */
+export function skipMgpt(session: MgptSession, bank: BankQuestion[], topics: Topic[]): MgptSession {
+  if (!session.current || session.finishedAt) return session
+  const { question, topic, rank } = session.current
+  const step: MgptStep = { question, topic, rank, chosen: -1, correct: false, skipped: true }
+  return advance(session, bank, topics, step, rank)
 }
 
 export type MgptResult = {
@@ -129,14 +149,14 @@ export type MgptResult = {
 }
 
 export function mgptResult(session: MgptSession): MgptResult {
-  const total = session.steps.length
-  const correct = session.steps.filter((s) => s.correct).length
+  const scored = session.steps.filter((s) => !s.skipped)
+  const correct = scored.filter((s) => s.correct).length
   return {
     correct,
-    total,
-    percent: total > 0 ? Math.round((correct / total) * 100) : 0,
+    total: scored.length,
+    percent: scored.length > 0 ? Math.round((correct / scored.length) * 100) : 0,
     highest: session.highest,
-    mastered: session.steps.some((s) => s.correct && s.rank === MGPT_RANK_COUNT),
+    mastered: scored.some((s) => s.correct && s.rank === MGPT_RANK_COUNT),
   }
 }
 

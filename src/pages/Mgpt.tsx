@@ -9,22 +9,44 @@ import { Container } from '../components/Container'
 import { Input } from '../components/Field'
 import { QuestionText } from '../components/QuestionText'
 import { useToast } from '../components/Toast'
+import { apiUrl } from '../lib/apiConfig'
 import { cx } from '../lib/cx'
 import { plural } from '../lib/format'
 import { LETTERS, allBankQuestions, refreshDbQuestions, useAdminQuestions, useAdminTopics, useDbQuestions } from '../lib/questionnaires'
-import { MGPT_LENGTH, MGPT_RANK_COUNT, answerMgpt, clearMgpt, mgptResult, startMgpt, useMgptSession } from '../lib/mgpt'
+import { answerMgpt, clearMgpt, mgptResult, skipMgpt, startMgpt, useMgptSession } from '../lib/mgpt'
 import type { MgptSession, MgptStep } from '../lib/mgpt'
 import { publishMgptSession } from '../lib/mgptLive'
 
+type MgptConfig = { candidateName: string; questionCount: number }
+
 /** MGPT: Machine Graded Performance Test. It starts easy and gets harder after each right answer. The difficulty rank stays internal: the candidate never sees it. */
-export function Mgpt() {
+export function Mgpt({ id }: { id?: string } = {}) {
   const [topics] = useAdminTopics()
   const [customQuestions] = useAdminQuestions()
   const [dbQuestions] = useDbQuestions()
   const [session, setSession] = useMgptSession()
+  const [config, setConfig] = useState<MgptConfig | 'expired' | 'loading' | null>(id ? 'loading' : null)
+
   useEffect(() => {
     void refreshDbQuestions()
   }, [])
+
+  useEffect(() => {
+    if (!id) return
+    let cancelled = false
+    fetch(apiUrl(`/api/mgpt-config/${id}`))
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d: { config: MgptConfig }) => {
+        if (!cancelled) setConfig(d.config)
+      })
+      .catch(() => {
+        if (!cancelled) setConfig('expired')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
   // Send the attempt to the server so the interviewer can watch it live in Admin. The candidate sees nothing.
   useEffect(() => {
     if (!session || !session.id) return
@@ -36,8 +58,28 @@ export function Mgpt() {
   const bank = useMemo(() => allBankQuestions(customQuestions, dbQuestions), [customQuestions, dbQuestions])
   const active = session && !session.finishedAt && session.current
 
+  if (id && config === 'loading') {
+    return (
+      <Container wide className="py-10">
+        <p className="text-muted">Loading…</p>
+      </Container>
+    )
+  }
+  if (id && config === 'expired') {
+    return (
+      <Container wide className="py-10">
+        <Card className="p-6">
+          <p className="text-[15px] text-danger">This test link is invalid or has expired. Ask whoever sent it for a new one.</p>
+        </Card>
+      </Container>
+    )
+  }
+
+  const resolvedConfig = config && config !== 'loading' && config !== 'expired' ? config : null
+
   const start = (name: string) => {
-    const next = startMgpt(name, bank, topics)
+    const candidateName = resolvedConfig?.candidateName || name
+    const next = startMgpt(candidateName, bank, topics, resolvedConfig?.questionCount)
     setSession(next)
   }
 
@@ -46,16 +88,20 @@ export function Mgpt() {
       <p className="text-[13px] font-medium text-brand-text">MGPT</p>
       <h1 className="mt-1 text-[32px] leading-tight font-normal tracking-[-0.025em]">MGPT Machine Graded Performance Test</h1>
       <p className="mt-1 max-w-[760px] text-[15px] text-muted">
-        An adaptive test over the whole question bank. It starts easy. A right answer makes the next question harder. A wrong answer makes the next question easier. The test ends after {MGPT_LENGTH} questions, or when you answer the hardest question right.
+        An adaptive test over the whole question bank. It starts easy. A right answer makes the next question harder. A wrong answer makes the next question easier. The test ends after{' '}
+        {resolvedConfig?.questionCount ?? 20} questions, or when you answer the hardest question right.
       </p>
 
       <div className="mt-8">
-        {!session && <Intro onStart={start} />}
+        {!session && (
+          <Intro onStart={start} prefillName={resolvedConfig?.candidateName ?? ''} locked={!!resolvedConfig?.candidateName} questionCount={resolvedConfig?.questionCount ?? 20} />
+        )}
         {active && (
           <Active
             key={session.steps.length}
             session={session}
             onAnswer={(chosen) => setSession((s) => (s ? answerMgpt(s, bank, topics, chosen) : s))}
+            onSkip={() => setSession((s) => (s ? skipMgpt(s, bank, topics) : s))}
           />
         )}
         {session && session.finishedAt && (
@@ -71,8 +117,18 @@ export function Mgpt() {
   )
 }
 
-function Intro({ onStart }: { onStart: (name: string) => void }) {
-  const [name, setName] = useState('')
+function Intro({
+  onStart,
+  prefillName = '',
+  locked = false,
+  questionCount = 20,
+}: {
+  onStart: (name: string) => void
+  prefillName?: string
+  locked?: boolean
+  questionCount?: number
+}) {
+  const [name, setName] = useState(prefillName)
   const [error, setError] = useState('')
 
   const submit = (e: FormEvent) => {
@@ -94,7 +150,7 @@ function Intro({ onStart }: { onStart: (name: string) => void }) {
             'Answer right and the next question is harder.',
             'Answer wrong and the next question is easier.',
             'A right answer to the hardest question ends the test.',
-            `The test has up to ${MGPT_LENGTH} questions.`,
+            `The test has up to ${questionCount} questions.`,
           ].map((rule, index) => (
             <li key={rule} className="flex items-start gap-3 text-[15px] leading-relaxed text-muted">
               <span aria-hidden className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-brand/12 text-[12.5px] font-semibold text-brand-text">
@@ -113,7 +169,7 @@ function Intro({ onStart }: { onStart: (name: string) => void }) {
         </div>
         <p className="mt-1 text-[14px] text-muted">Enter your name. The machine grades each answer as you go.</p>
         <form onSubmit={submit} noValidate className="mt-5 grid gap-4">
-          <Input label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={error} maxLength={50} placeholder="e.g. Priya Sharma" />
+          <Input label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={error} maxLength={50} placeholder="e.g. Priya Sharma" disabled={locked} />
           <Button type="submit" size="lg" icon={<Sparkles className="size-4" />}>
             Start MGPT
           </Button>
@@ -123,13 +179,11 @@ function Intro({ onStart }: { onStart: (name: string) => void }) {
   )
 }
 
-function Active({ session, onAnswer }: { session: MgptSession; onAnswer: (chosen: number) => void }) {
+function Active({ session, onAnswer, onSkip }: { session: MgptSession; onAnswer: (chosen: number) => void; onSkip: () => void }) {
   const current = session.current!
-  const { question, topic, rank } = current
+  const { question, topic } = current
   const [chosen, setChosen] = useState<number | null>(null)
-  const answered = chosen !== null
-  const correct = chosen === question.answer
-  const last = session.steps.length + 1 >= MGPT_LENGTH || (correct && rank === MGPT_RANK_COUNT)
+  const answeredSoFar = session.steps.filter((s) => !s.skipped).length
 
   return (
     <div className="grid gap-5">
@@ -137,7 +191,7 @@ function Active({ session, onAnswer }: { session: MgptSession; onAnswer: (chosen
         <div className="min-w-0">
           <p className="truncate text-[15px] font-medium">{session.candidateName}</p>
           <p className="text-[13px] text-muted">
-            Question {session.steps.length + 1} of up to {MGPT_LENGTH}
+            Question {answeredSoFar + 1} of {session.targetLength}
           </p>
         </div>
       </Card>
@@ -153,30 +207,22 @@ function Active({ session, onAnswer }: { session: MgptSession; onAnswer: (chosen
 
         <div className="mt-5 grid gap-2.5" role="group" aria-label="Answer options">
           {question.options.map((option, index) => {
-            const isRight = index === question.answer
             const isChosen = index === chosen
             return (
               <button
                 key={index}
                 type="button"
-                disabled={answered}
                 onClick={() => setChosen(index)}
                 className={cx(
                   'flex w-full items-start gap-3 rounded-[14px] px-3.5 py-3 text-left text-[14.5px] leading-relaxed ring-1 ring-inset transition-colors',
-                  !answered && 'bg-surface-2 text-fg ring-line hover:bg-brand/6 hover:ring-brand/40',
-                  answered && isRight && 'bg-brand/10 text-fg ring-brand/50',
-                  answered && isChosen && !isRight && 'bg-danger/8 text-fg ring-danger/40',
-                  answered && !isChosen && !isRight && 'bg-surface-2 text-muted ring-line',
+                  isChosen ? 'bg-brand/10 text-fg ring-brand/50' : 'bg-surface-2 text-fg ring-line hover:bg-brand/6 hover:ring-brand/40',
                 )}
               >
                 <span
                   aria-hidden
-                  className={cx(
-                    'mt-px grid size-6 shrink-0 place-items-center rounded-[7px] text-[12.5px] font-medium',
-                    answered && isRight ? 'bg-brand text-on-brand' : answered && isChosen ? 'bg-danger text-white' : 'bg-black/6 text-muted',
-                  )}
+                  className={cx('mt-px grid size-6 shrink-0 place-items-center rounded-[7px] text-[12.5px] font-medium', isChosen ? 'bg-brand text-on-brand' : 'bg-black/6 text-muted')}
                 >
-                  {answered && isRight ? <Check className="size-3.5" strokeWidth={3} /> : answered && isChosen ? <X className="size-3.5" strokeWidth={3} /> : LETTERS[index]}
+                  {isChosen ? <Check className="size-3.5" strokeWidth={3} /> : LETTERS[index]}
                 </span>
                 <span className="min-w-0 flex-1">
                   <QuestionText text={option} />
@@ -186,33 +232,14 @@ function Active({ session, onAnswer }: { session: MgptSession; onAnswer: (chosen
           })}
         </div>
 
-        {answered && (
-          <div className="mt-5 grid gap-3">
-            <div
-              className={cx(
-                'rounded-[12px] px-3.5 py-3 text-[14px] ring-1 ring-inset',
-                correct ? 'bg-brand/8 ring-brand/35' : 'bg-danger/6 ring-danger/30',
-              )}
-            >
-              <p className={cx('inline-flex items-center gap-1.5 font-medium', correct ? 'text-brand-text' : 'text-danger')}>
-                {correct ? <CircleCheck aria-hidden className="size-4" /> : <CircleX aria-hidden className="size-4" />}
-                {correct ? `Correct. ` : `Not correct. The right answer is ${LETTERS[question.answer]}. `}
-                <span className="font-normal text-muted">
-                  {correct && rank === MGPT_RANK_COUNT ? 'You reached the top level.' : correct ? 'Right answer.' : 'Keep going.'}
-                </span>
-              </p>
-              <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-                <span className="font-medium text-fg">Why: </span>
-                <QuestionText text={question.explanation} />
-              </p>
-            </div>
-            <div className="flex justify-end">
-              <Button icon={<ArrowRight className="size-4" />} onClick={() => onAnswer(chosen)}>
-                {last ? 'See my result' : 'Next question'}
-              </Button>
-            </div>
-          </div>
-        )}
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <Button variant="ghost" icon={<X className="size-4" />} onClick={() => setChosen(null) || onSkip()}>
+            Skip this question
+          </Button>
+          <Button icon={<ArrowRight className="size-4" />} disabled={chosen === null} onClick={() => chosen !== null && onAnswer(chosen)}>
+            Next question
+          </Button>
+        </div>
       </Card>
     </div>
   )
@@ -265,14 +292,14 @@ function Result({ session, onRestart }: { session: MgptSession; onRestart: () =>
 }
 
 function ReviewCard({ step, index }: { step: MgptStep; index: number }) {
-  const { question, topic, chosen, correct } = step
+  const { question, topic, chosen, correct, skipped } = step
   return (
     <Card as="article" className="p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <span className="grid size-7 place-items-center rounded-[9px] bg-black/6 text-[13px] font-medium text-muted tabular-nums">{index + 1}</span>
         <Badge>{topic}</Badge>
         <Badge>{question.subtopic}</Badge>
-        <Badge tone={correct ? 'brand' : 'danger'}>{correct ? 'Correct' : `Wrong, answer ${LETTERS[question.answer]}`}</Badge>
+        <Badge tone={skipped ? 'neutral' : correct ? 'brand' : 'danger'}>{skipped ? 'Skipped' : correct ? 'Correct' : `Wrong, answer ${LETTERS[question.answer]}`}</Badge>
       </div>
       <h3 className="mt-3 text-[16.5px] leading-snug font-medium text-fg">
         <QuestionText text={question.prompt} />

@@ -49,6 +49,7 @@ import {
   validateBuilder,
 } from '../lib/questionnaires'
 import type { BuilderDraft, Questionnaire } from '../lib/questionnaires'
+import { apiHeaders, apiUrl } from '../lib/apiConfig'
 import { absoluteUrl } from '../lib/router'
 import { QUESTION_CSV_SAMPLE, parseQuestionCsv } from '../lib/questionCsv'
 import type { CsvQuestionRow, QuestionCsvResult } from '../lib/questionCsv'
@@ -309,6 +310,7 @@ export function Admin() {
         </div>
       </div>
 
+      <CreateMgptLink />
       <MgptLive />
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
@@ -593,6 +595,61 @@ export function Admin() {
         </div>
       </Modal>
     </Container>
+  )
+}
+
+/** Issues a candidate-only MGPT link: admin sets the name, question count, and expiry (max 2 hours) server-side. */
+function CreateMgptLink() {
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const [count, setCount] = useState(20)
+  const [hours, setHours] = useState(2)
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const create = async () => {
+    setBusy(true)
+    const id = `mgpt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    try {
+      const res = await fetch(apiUrl(`/api/mgpt-config/${id}`), {
+        method: 'PUT',
+        headers: apiHeaders(true),
+        body: JSON.stringify({ candidateName: name, questionCount: count, expiresInHours: hours }),
+      })
+      if (!res.ok) throw new Error(String(res.status))
+      setLink(absoluteUrl(`/mgpt/${id}`))
+    } catch {
+      toast('Could not create the link. Check the API server.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="mt-6 p-5 sm:p-6">
+      <CardHeader title="New MGPT link" sub="Each link is good for one candidate and expires on its own — up to 2 hours from creation." />
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <Input label="Candidate name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya Sharma" />
+        <Input label="Questions" type="number" min={5} max={40} value={count} onChange={(e) => setCount(Math.min(40, Math.max(5, Number(e.target.value) || 20)))} />
+        <Input
+          label="Valid for (hours, max 2)"
+          type="number"
+          min={0.5}
+          max={2}
+          step={0.5}
+          value={hours}
+          onChange={(e) => setHours(Math.min(2, Math.max(0.5, Number(e.target.value) || 2)))}
+        />
+      </div>
+      <Button className="mt-3" onClick={create} disabled={busy}>
+        Create link
+      </Button>
+      {link && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-[14px]">
+          Send this to the candidate: <code className="rounded-[6px] bg-surface-2 px-2 py-0.5">{link}</code>
+        </p>
+      )}
+    </Card>
   )
 }
 

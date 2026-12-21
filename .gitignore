@@ -11,3 +11,4 @@ dist
 .env.*.local
 server/.env
 server/docker-compose.override.yml
+*.swp

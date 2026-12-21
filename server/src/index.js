@@ -44,8 +44,10 @@ create table if not exists shared_documents (
   id text not null,
   data jsonb not null,
   updated_at timestamptz not null default now(),
+  expires_at timestamptz,
   primary key (kind, id)
 );
+alter table shared_documents add column if not exists expires_at timestamptz;
 create table if not exists attempts (
   id text primary key,
   data jsonb not null,
@@ -235,6 +237,51 @@ app.delete('/api/assessments/:id', requireAdmin, async (c) => {
   try {
     await pool.query('delete from shared_documents where kind = $1 and id = $2', ['assessment', key])
     return c.json({ ok: true })
+  } catch (err) {
+    return serverError(c, err)
+  }
+})
+
+/* MGPT candidate links: an admin-issued, single-candidate link with a question count and an
+   expiry capped at 2 hours. Uses the same shared_documents table, kind='mgpt-config'. Requires
+   the `expires_at timestamptz` column (see the migration note shipped alongside this change). */
+const MAX_MGPT_TTL_HOURS = 2
+const mgptTtlHours = (raw) => {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0) return MAX_MGPT_TTL_HOURS
+  return Math.min(n, MAX_MGPT_TTL_HOURS)
+}
+
+app.get('/api/mgpt-config/:id', async (c) => {
+  const key = sharedId(c.req.param('id'))
+  if (!key) return c.json({ error: 'Test link not found.' }, 404)
+  try {
+    const r = await pool.query('select data, expires_at from shared_documents where kind = $1 and id = $2', ['mgpt-config', key])
+    if (!r.rowCount) return c.json({ error: 'Test link not found.' }, 404)
+    if (r.rows[0].expires_at && new Date(r.rows[0].expires_at) <= new Date()) {
+      return c.json({ error: 'This test link has expired.' }, 410)
+    }
+    return c.json({ config: r.rows[0].data })
+  } catch (err) {
+    return serverError(c, err)
+  }
+})
+
+app.put('/api/mgpt-config/:id', requireAdmin, async (c) => {
+  const key = sharedId(c.req.param('id'))
+  if (!key) return c.json({ error: 'Bad test id.' }, 400)
+  const input = await body(c)
+  const candidateName = typeof input?.candidateName === 'string' ? input.candidateName.trim().slice(0, 50) : ''
+  const questionCount = Math.min(40, Math.max(5, Math.round(Number(input?.questionCount)) || 20))
+  const hours = mgptTtlHours(input?.expiresInHours)
+  try {
+    const r = await pool.query(
+      `insert into shared_documents (kind, id, data, expires_at) values ($1, $2, $3::jsonb, now() + ($4 || ' hours')::interval)
+       on conflict (kind, id) do update set data = excluded.data, expires_at = excluded.expires_at, updated_at = now()
+       returning expires_at`,
+      ['mgpt-config', key, JSON.stringify({ candidateName, questionCount }), hours],
+    )
+    return c.json({ ok: true, expiresAt: r.rows[0].expires_at })
   } catch (err) {
     return serverError(c, err)
   }
